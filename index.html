@@ -402,6 +402,23 @@
   .lcd-track .lm{ color:#9aa39b; }
   .lcd-seq{ border-left:1px solid rgba(255,255,255,.16); }
   .lcd-seq b{ font-weight:800; color:#fff; }
+  /* The native <audio> stays rendered in the LCD with its controls
+     attribute (iOS lock-screen playback), but its control UI is
+     never shown — SEQ: PLAY is the readout. iOS ignores the 2x2px
+     size and expands the controls to a minimum-size pill over the
+     SEQ cell, so hide the shadow-DOM controls and clip the box.
+     The element itself is not display:none / visibility:hidden /
+     opacity:0, which would make iOS treat it as non-presentable. */
+  #audioEl{ pointer-events:none; clip-path:inset(100%); }
+  #audioEl::-webkit-media-controls,
+  #audioEl::-webkit-media-controls-enclosure,
+  #audioEl::-webkit-media-controls-panel,
+  #audioEl::-webkit-media-controls-play-button,
+  #audioEl::-webkit-media-controls-timeline,
+  #audioEl::-webkit-media-controls-current-time-display,
+  #audioEl::-webkit-media-controls-time-remaining-display,
+  #audioEl::-webkit-media-controls-mute-button,
+  #audioEl::-webkit-media-controls-volume-slider{ display:none !important; }
   .lcd input[type="range"]{
     /* horizontal drag belongs to the slider, never to a page pan */
     touch-action:pan-x pinch-zoom;
@@ -929,12 +946,15 @@
     <!-- Real tracks play through this ONE plain native element,
          Spotify-style: no WebAudio routing, no runtime decoding.
          It is RENDERED in the layout with its controls attribute,
-         integrated into the LCD strip and hidden by SIZE only
-         (2x2px, clipped by the strip) — never display:none,
+         integrated into the LCD strip at 2x2px — never display:none,
          visibility:hidden or opacity:0, all of which make iOS
          treat it as non-presentable page audio and pause it when
-         the phone locks. preload="metadata", same-origin file,
-         play() called synchronously inside the tap handler. -->
+         the phone locks. Its control UI is hidden in CSS
+         (::-webkit-media-controls + clip-path on #audioEl) because
+         iOS expands the controls to a minimum-size pill over the
+         SEQ readout if only the box size hides them.
+         preload="metadata", same-origin file, play() called
+         synchronously inside the tap handler. -->
     <audio id="audioEl" controls preload="metadata" playsinline webkit-playsinline
            style="position:absolute;right:0;bottom:0;width:2px;height:2px"></audio>
     <div class="lcd-in">
@@ -1240,7 +1260,13 @@
   });
   audioEl.addEventListener("timeupdate", function(){
     if(scrubbing) return; /* the finger owns the position mid-scrub */
-    if(isReal(tracks[cur]) && playing){ elapsed = audioEl.currentTime; updateProgress(); }
+    if(isReal(tracks[cur]) && playing){
+      elapsed = audioEl.currentTime; updateProgress();
+      /* SPL also meters off timeupdate: iOS can stall rAF while
+         audio keeps playing (SIGNAL advancing, SPL stuck at --.-),
+         but timeupdate demonstrably keeps firing */
+      updateLufs(performance.now());
+    }
   });
   /* lock-screen / headset / system transport: keep the deck's
      state honest when the element is paused or resumed outside
@@ -1339,6 +1365,10 @@
     if(!tr || !tr.envBytes || !tr.envBytes.length || !(tr.dur > 0)) return null;
     var t = scrubbing ? elapsed
       : (isReal(tr) && loadedSrc === tr.src ? audioEl.currentTime : elapsed);
+    /* a non-finite playhead (metadata not in yet on iOS) must not
+       index the table: envBytes[NaN] is undefined and the NaN would
+       poison the meter's smoothing state for the whole session */
+    if(!isFinite(t) || t < 0) t = isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
     var i = Math.floor(t / tr.dur * tr.envBytes.length);
     if(i < 0) i = 0;
     if(i >= tr.envBytes.length) i = tr.envBytes.length - 1;
@@ -1744,11 +1774,19 @@
     lufsLastTs = now;
     var ms = 0;
     var rms = playing && isReal(tracks[cur]) ? envRms(tracks[cur]) : null;
-    if(rms !== null){
+    if(rms !== null && isFinite(rms)){
       /* real track: loudness from the precomputed envelope at
          the playhead, scaled by the volume setting */
       var scaled = rms * (vol / 100);
       ms = scaled * scaled;
+    } else if(playing && isReal(tracks[cur])){
+      /* envelope unavailable for this file: SPL still reads live
+         while it plays — beat-pulse estimate at the track BPM,
+         scaled by volume, same fallback the scope uses. --.- is
+         only for silence / pause / stop, never for playing. */
+      var ephase = (now / 1000) * (tracks[cur].bpm / 60);
+      var est = (0.10 + 0.22 * Math.exp(-(ephase % 1) * 3.6)) * (vol / 100);
+      ms = est * est;
     } else if(playing && !isReal(tracks[cur]) && meterL && meterR && AC && AC.state === "running"){
       meterL.getFloatTimeDomainData(meterBufL);
       meterR.getFloatTimeDomainData(meterBufR);
@@ -1757,8 +1795,16 @@
         sum += meterBufL[i] * meterBufL[i] + meterBufR[i] * meterBufR[i];
       ms = sum / meterBufL.length;
     }
-    var tau = ms > lufsMs ? 0.09 : 0.16;
-    lufsMs += (ms - lufsMs) * (1 - Math.exp(-dt / tau));
+    if(!isFinite(ms) || ms < 0) ms = 0;
+    if(!isFinite(lufsMs) || lufsMs < 0) lufsMs = 0;
+    if(lufsMs === 0 && ms > 0){
+      /* snap up from exact silence: numeric from the first frame
+         of playback instead of blank while the ballistics climb */
+      lufsMs = ms;
+    } else {
+      var tau = ms > lufsMs ? 0.09 : 0.16;
+      lufsMs += (ms - lufsMs) * (1 - Math.exp(-dt / tau));
+    }
     if(now - lufsTextAt < 100) return;
     lufsTextAt = now;
     if(lufsMs <= 1e-9){ lufsEl.textContent = "--.-"; return; }
@@ -1770,6 +1816,9 @@
 
   /* progress clock (synth tracks run on this clock; real files own theirs) */
   function tick(ts){
+    /* schedule first, like motionLoop: one stalled/thrown frame
+       must not kill the SPL meter loop for the rest of the session */
+    requestAnimationFrame(tick);
     updateLufs(ts);
     if(playing && !isReal(tracks[cur]) && !scrubbing){
       if(lastTs == null) lastTs = ts;
@@ -1780,9 +1829,16 @@
       if(elapsed >= tracks[cur].dur){ log("TRACK END — AUTO ADVANCE"); loadTrack(cur + 1, true); }
       else updateProgress();
     } else lastTs = null;
-    requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
+  /* SPL backup clock: iOS can stall rAF (scroll, toolbar moves,
+     native-control states) while the audio keeps playing, which
+     left SPL blank at --.- with SIGNAL advancing. A plain timer
+     (plus timeupdate above) keeps the readout live regardless;
+     gated so standby costs nothing. */
+  setInterval(function(){
+    if(playing || lufsMs > 0) updateLufs(performance.now());
+  }, 100);
 
   /* ---------- volume ---------- */
   var volEl = $("#vol");
