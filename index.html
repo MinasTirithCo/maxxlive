@@ -949,8 +949,16 @@
      is swiped away; a media element routed through it warbles in
      pitch on return and cannot play in the background. The element
      on its own keeps playing (tab switch, app switch, lock screen)
-     at a locked 1.0 rate until the page is closed. -->
-<audio id="audioEl" preload="metadata" playsinline webkit-playsinline hidden></audio>
+     at a locked 1.0 rate until the page is closed.
+     LOCK-SCREEN RULES (learned from a real iPhone stopping on lock):
+     the element must be RENDERED in the DOM — a `hidden` attribute
+     (display:none) makes iOS treat it as non-presentable, so it
+     grants no background playback and no Now Playing controls.
+     It is therefore visually hidden with CSS (1px, transparent)
+     but never display:none. preload="auto" so background
+     auto-advance has the next file ready. -->
+<audio id="audioEl" preload="auto" playsinline webkit-playsinline
+       style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></audio>
 <script>
 (function(){
   "use strict";
@@ -1102,7 +1110,23 @@
 
   /* ---------- real-audio element ---------- */
   var audioEl = document.getElementById("audioEl");
-  audioEl.volume = vol / 100;
+  /* iOS audio session: declare "playback" so the session is a real
+     music-player session — the default ("auto"/ambient) session is
+     suspended when the screen locks or the silent switch is on,
+     which stopped the music on lock. Guarded: older Safari has no
+     navigator.audioSession and simply skips this. */
+  function claimPlaybackSession(){
+    try{
+      if(navigator.audioSession && navigator.audioSession.type !== "playback")
+        navigator.audioSession.type = "playback";
+    }catch(e){}
+  }
+  claimPlaybackSession();
+  /* never write audioEl.volume / muted=true: iOS locks element
+     volume to the hardware buttons, and a muted or zero-volume
+     element is not eligible for lock-screen playback. The VOL
+     slider drives the synth engine + SPL envelope scaling only. */
+  audioEl.muted = false;
   /* pitch is locked: rate 1.0 forever, nothing in this deck may
      modulate playbackRate or detune. defaultPlaybackRate covers
      src changes; the ratechange guard snaps back anything the
@@ -1144,6 +1168,13 @@
      checks below filter out echoes of our own calls. */
   audioEl.addEventListener("pause", function(){
     if(scrubbing || audioEl.ended || !audioEl.paused) return;
+    /* While hidden/locked, a pause event with no MediaSession pause
+       handler call is a system interruption, not the user: keep
+       `playing` true so onReturn resumes it. A real lock-screen
+       pause press runs the MediaSession handler, which clears
+       `playing` itself (before or after this event), so user
+       intent is still honoured either way. */
+    if(document.visibilityState && document.visibilityState !== "visible") return;
     if(playing && started && isReal(tracks[cur])){
       playing = false;
       log("PAUSED " + tracks[cur].title.toUpperCase());
@@ -1277,27 +1308,48 @@
     if(!("mediaSession" in navigator)) return;
     var tr = tracks[cur];
     try{
-      navigator.mediaSession.playbackState =
-        playing ? "playing" : (started ? "paused" : "none");
-      if(started && msTitle !== tr.title){
+      if(!started){
+        /* power off / standby: withdraw the lock-screen player */
+        if(msTitle !== null){ msTitle = null; navigator.mediaSession.metadata = null; }
+        navigator.mediaSession.playbackState = "none";
+        return;
+      }
+      /* Metadata FIRST, then playbackState, and play() publishes
+         both BEFORE calling audioEl.play() — iOS decides whether
+         this is a background music session (lock-screen player,
+         keeps playing when locked) from what is registered at
+         play time. Artwork needs an absolute URL and truthful
+         sizes (the EP covers are 500x500) or iOS drops the
+         Now Playing entry. */
+      if(msTitle !== tr.title){
         msTitle = tr.title;
         var art = tr.ep === "M" ? "0428b750d7.jpg"
           : tr.ep === "RATED M" ? "6056cfbdae.jpg" : "023c5dfab2.jpg";
         navigator.mediaSession.metadata = new MediaMetadata({
           title: tr.title, artist: "MAXX", album: tr.ep,
-          artwork: [{ src: art, type: "image/jpeg" }]
+          artwork: [{
+            src: new URL(art, document.baseURI).href,
+            sizes: "500x500", type: "image/jpeg"
+          }]
         });
       }
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
     }catch(e){}
   }
-  function syncPositionState(){
+  var posStateAt = 0;
+  function syncPositionState(force){
     if(!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
     var tr = tracks[cur];
     if(!started || !(tr.dur > 0)) return;
+    /* ~1Hz is plenty for the lock-screen scrubber; publishing on
+       every timeupdate/rAF frame churns the system player */
+    var now = Date.now();
+    if(!force && now - posStateAt < 1000) return;
+    posStateAt = now;
     try{
       navigator.mediaSession.setPositionState({
         duration: tr.dur,
-        playbackRate: 1,
+        playbackRate: playing ? 1 : 0,
         position: Math.min(tr.dur, Math.max(0, elapsed))
       });
     }catch(e){}
@@ -1431,10 +1483,18 @@
     if(!powerOn) return;
     var tr = tracks[cur];
     started = true;
+    playing = true;
+    /* register the lock-screen player BEFORE play(): metadata,
+       playbackState and the playback audio session must already
+       exist when iOS starts the element, or locking the screen
+       suspends it like ordinary page audio */
+    claimPlaybackSession();
+    syncMediaSession();
     if(isReal(tr)){
       stopSynth(); /* synth engine off; the element is not in that graph */
       lockRate();
-      audioEl.preload = "auto"; /* after first intent: smooth background advance */
+      audioEl.muted = false;
+      audioEl.preload = "auto"; /* smooth background advance */
       if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; audioEl.load(); lockRate(); }
       startEnvelope(tr);
       var pr = audioEl.play();
@@ -1443,9 +1503,9 @@
       stopReal();
       if(!startEngine()){ /* audio unavailable: still run the visual transport */ }
     }
-    playing = true;
     log("PLAYING " + tr.title.toUpperCase());
     syncUI();
+    syncPositionState(true);
   }
   function pause(silent){
     if(!playing) return;
@@ -1457,6 +1517,7 @@
     if(AC && !isReal(tracks[cur])){ stopPad(); AC.suspend(); }
     if(!silent) log("PAUSED " + tracks[cur].title.toUpperCase());
     syncUI();
+    syncPositionState(true);
   }
   function stopAll(){
     if(!powerOn) return;
@@ -1482,16 +1543,22 @@
     }
     elapsed = 0; lastTs = null;
     var wasPlaying = playing;
+    var willPlay = !!(autoplay || wasPlaying);
     stopReal();
     if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
     if(AC) stopPad();
-    playing = false;
+    /* background auto-advance / lock-screen NEXT: keep `playing`
+       true through the swap so the published playbackState never
+       flips to "paused" mid-advance (iOS can drop the session);
+       the src change + play() below run synchronously in the
+       ended/handler call, no await or gesture gate */
+    playing = willPlay;
     tracks.forEach(function(t){ t.fillEl.style.width = "0%"; });
     if(isReal(tracks[cur])){ audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src; audioEl.load(); lockRate(); }
     started = true;
     log("LOADED " + tracks[cur].title.toUpperCase() + " — " + tracks[cur].ep);
     syncUI();
-    if(autoplay || wasPlaying) play();
+    if(willPlay) play();
   }
   $("#playBtn").addEventListener("click", function(){ playing ? pause() : play(); });
   $("#pauseBtn").addEventListener("click", function(){ pause(); });
@@ -1671,7 +1738,9 @@
   volEl.addEventListener("input", function(){
     if(!powerOn) return;
     vol = parseInt(volEl.value, 10) || 0;
-    audioEl.volume = vol / 100;
+    /* element volume is never written (iOS: hardware buttons own
+       it; a zero/muted element loses lock-screen eligibility) —
+       the slider drives the synth master + SPL envelope only */
     if(master) master.gain.value = (vol / 100) * 0.8;
     $("#volPct").textContent = vol + "%";
     log("VOL " + vol + "%");
