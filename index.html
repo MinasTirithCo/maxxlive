@@ -338,12 +338,12 @@
      up to that point, so the dark/light boundary is the position.
      Bar heights come from the track's loudness envelope. */
   .blocks{
-    position:relative; display:flex; align-items:center; gap:2px;
+    position:relative; display:flex; align-items:center; gap:1px;
     height:22px; margin-top:6px; background:none;
   }
   .blocks .bar{
-    flex:1 1 0; min-width:0; border-radius:1px;
-    background:#a9adb0; /* unplayed: light grey */
+    flex:1 1 0; min-width:0; border-radius:.5px;
+    background:#73787c; /* unplayed: mid grey, clearly visible on aluminium */
     transform-origin:50% 50%;
   }
   .blocks .bar.played{ background:var(--ink); } /* played/selected: dark */
@@ -1043,7 +1043,7 @@
     "rated-what-im-on.mp3": "n7zCv7a/wbnBuMG+tre/wr/D7+nVw9r07+nu6+fbydTs6ubs7+vUvcn08Obw6undw7zu6+br7e7Zvr3x8OTy6erfz7/p6+Xr7PDev7/t8ubx6urh0r3l7OXq5r66urm9vb28ur3At7q8vcG0vfLlyb7k8uzt6+zn2MHc7enn7e7ozsDd8+3q7uvn3MfW6+rm6+/r1LnK9fHo8Orp3sy97evm6+7u2L298vHk8evq38e56+zj7OGogmpPeIWQfIB8eEtDVGJNDgA=",
     "rec-room.mp3": "uMS+2dbY19LQzczIyM7r4+7t6+nu7eDv7O7m7vDi7e3v5uvu5e7x8evv8ejs7+/n7u7p6e3v5PHt2uDi4uDZ58vm2ujf2drt5O7v6+ru7uTv7e3o7fDi7uzw5u7t5Ozv5+Tl7ejr7u/m7e/n7O3v5e/pv8XF29ra1tDDydrb19XY0tnU09XX09TZ2NbV1t3b2+Dd2uLU1d/h5t/i6+bu7fHk7u7l6+3x5e/u6Ovt7+bv7+vr7fHm7uzLx7/PwsTBwcbHysLGvo0="
   };
-  var NBARS = 56;
+  var NBARS = 128;
   function paintBars(tr, prog){
     var n = Math.round(Math.min(1, Math.max(0, prog)) * tr.bars.length);
     if(tr.painted === n) return;
@@ -1808,12 +1808,18 @@
       pause: function(){ if(playing) pause(); },
       previoustrack: function(){ if(powerOn) loadTrack(cur - 1, playing); },
       nexttrack: function(){ if(powerOn) loadTrack(cur + 1, playing); },
-      seekbackward: function(d){ seekToSeconds(elapsed - ((d && d.seekOffset) || 10)); },
-      seekforward: function(d){ seekToSeconds(elapsed + ((d && d.seekOffset) || 10)); },
       seekto: function(d){ if(d && typeof d.seekTime === "number") seekToSeconds(d.seekTime); }
     };
     Object.keys(msHandlers).forEach(function(action){
       try{ navigator.mediaSession.setActionHandler(action, msHandlers[action]); }
+      catch(e){ /* action unsupported on this platform */ }
+    });
+    /* No seekforward/seekbackward handlers: registering them makes
+       iOS show 10-second skip buttons on the lock screen INSTEAD of
+       next/previous track. Explicitly null so the lock screen shows
+       track skip, like a music player. */
+    ["seekbackward", "seekforward"].forEach(function(action){
+      try{ navigator.mediaSession.setActionHandler(action, null); }
       catch(e){ /* action unsupported on this platform */ }
     });
   }
