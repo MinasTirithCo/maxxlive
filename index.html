@@ -33,10 +33,10 @@
     color:var(--ink);
     background:#000;
     /* ONE complete module: the deck fills the viewport, the page never scrolls.
-       The body tracks the dynamic viewport so the module can centre in
-       whatever height Safari gives it; the panel itself is capped at the
-       small-viewport height below, so hiding the toolbar adds black
-       space around an unchanged module instead of stretching/zooming it. */
+       The body tracks the dynamic viewport, so hiding Safari's toolbar
+       grows the body and the module stretches to fill the new height;
+       showing it again shrinks both back, live, no reload. */
+    height:100vh;
     height:100dvh;
     overflow:hidden;
     display:flex;
@@ -56,17 +56,21 @@
   ============================================================ */
   .panel{
     position:relative;
-    /* Fit BOTH dimensions at all times: width never past the viewport,
-       height never past the small viewport (toolbar shown). When the
-       toolbar hides and 100dvh grows, the module keeps its exact size
-       and centres in the extra height — black bands top/bottom, never
-       cropped, never zoomed, no manual pinch needed. When the toolbar
-       returns it fills the viewport again, live, no reload. */
+    /* Fully stretched in BOTH toolbar states: the panel is a flex
+       item stretched to the body's content box (100dvh minus the
+       small surround padding), so its height always equals the
+       visible height exactly — toolbar shown it fills that height,
+       toolbar hidden it stretches taller to fill the new height.
+       No height:100%/max-height caps: percentage height against a
+       padded flex body plus a dvh max-height could resolve taller
+       than the visible box on toolbar-hide, and Safari answered
+       that overflow by zooming/cropping the module. Flex stretch
+       with min-height:0 can never exceed the box, width is capped
+       at the viewport, and the extra height lands in the tracklist
+       bay (flex:1, min-height:0, internal scroll) — full module
+       visible at all times, no manual zoom-out. */
     width:100%; max-width:min(880px, 100%); margin:0 auto;
-    height:100%;
-    max-height:calc(100dvh - 8px);
-    max-height:calc(100svh - 8px);
-    flex:none; min-width:0; min-height:0;
+    flex:1 1 auto; align-self:stretch; min-width:0; min-height:0;
     display:flex; flex-direction:column;
     /* --frame = rendered width of the machined edge band (160px slice
        of the frame plate, scaled with the panel, capped on desktop).
@@ -413,9 +417,10 @@
     .panel{
       container-type:size;
       padding:0;
-      /* width:100% + the svh height cap from the base rule: the module
-         is one fixed size whether the toolbar is shown or hidden */
-      flex:none;
+      /* width:100% + flex stretch from the base rule: the module
+         fills the visible height whether the toolbar is shown or
+         hidden, stretching taller when it hides */
+      flex:1 1 auto; min-height:0;
     }
     /* screws — photo diameter 3.4%W, corners ~1.4%H / 2.7%W centres */
     .screw{ width:3.4cqw; height:3.4cqw; }
