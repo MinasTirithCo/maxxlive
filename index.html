@@ -259,10 +259,19 @@
   }
   .ep-group{ margin-top:20px; }
   .ep-group:first-of-type{ margin-top:12px; }
+  /* EP header line is the toggle: whole line is the tap target,
+     tracklist stays hidden until it is tapped (arrow > becomes v) */
   .ep-head{
-    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    display:flex; align-items:center; gap:12px; flex-wrap:nowrap;
+    width:100%; text-align:left; padding:6px 0; border-radius:4px;
     font-size:clamp(11px, 3vw, 14px); font-weight:700; letter-spacing:.1em;
+    cursor:pointer; transition:background .2s ease;
   }
+  .ep-head:hover{ background:rgba(255,255,255,.24); }
+  .ep-head:active{ background:rgba(23,24,26,.08); }
+  .ep-head:hover .ep-arrow,.ep-head[aria-expanded="true"] .ep-arrow{ color:var(--orange-deep); }
+  .ep-arrow{ flex:none; width:1ch; text-align:center; font-weight:800; }
+  .ep-title{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ep-thumb{
     width:38px; height:38px; object-fit:cover; flex:none;
     border:1px solid rgba(23,24,26,.5);
@@ -536,7 +545,7 @@
     0%,100%{ filter:drop-shadow(0 6px 12px rgba(209,78,0,.42)); }
     50%{ filter:drop-shadow(0 6px 16px rgba(209,78,0,.55)) drop-shadow(0 0 18px rgba(255,106,0,.45)); }
   }
-  .tbtn:focus-visible,.track:focus-visible{ outline:2px solid var(--orange-deep); outline-offset:3px; }
+  .tbtn:focus-visible,.track:focus-visible,.ep-head:focus-visible{ outline:2px solid var(--orange-deep); outline-offset:3px; }
 
   /* tactile rows + reveal-on-enter (once per row) */
   .track{ transition:background .2s ease, transform .45s cubic-bezier(.34,1.7,.64,1), opacity .55s cubic-bezier(.16,1,.3,1); will-change:transform,opacity; }
@@ -698,11 +707,11 @@
   <h2 class="tl-head">&gt; TRACKLIST :: SYS.AUDIO</h2>
 
   <section class="ep-group" aria-label="EP 01 — Maxx">
-    <div class="ep-head">
-      <img class="ep-thumb" src="023c5dfab2.jpg" alt="Maxx EP cover: hooded figures in black and white gathered on a staircase rising toward white light" />
-      <span>&gt; EP.01 :: MAXX (2023) — 6 TRACKS</span>
-    </div>
-    <div class="tracks">
+    <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep1" aria-label="EP.01 MAXX (2023), 6 tracks">
+      <img class="ep-thumb" src="023c5dfab2.jpg" alt="" />
+      <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.01 :: MAXX (2023) — 6 TRACKS</span>
+    </button>
+    <div class="tracks" id="tracks-ep1" hidden>
       <button class="track" type="button" data-title="NLM" data-ep="MAXX" data-dur="143" data-src="4f7a1a5c5a.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
         <span class="tline"><span class="no">01.</span><span class="tt">NLM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:23</span><span class="st">STATUS: <b>OK</b></span></span>
         <span class="blocks" aria-hidden="true"><i></i></span>
@@ -731,11 +740,11 @@
   </section>
 
   <section class="ep-group" aria-label="EP 02 — M">
-    <div class="ep-head">
-      <img class="ep-thumb" src="0428b750d7.jpg" alt="M EP cover: a lone silhouetted figure in black and white facing a white glow, ghostly figures behind" />
-      <span>&gt; EP.02 :: M (2024) — 5 TRACKS</span>
-    </div>
-    <div class="tracks">
+    <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep2" aria-label="EP.02 M (2024), 5 tracks">
+      <img class="ep-thumb" src="0428b750d7.jpg" alt="" />
+      <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.02 :: M (2024) — 5 TRACKS</span>
+    </button>
+    <div class="tracks" id="tracks-ep2" hidden>
       <button class="track" type="button" data-title="Novocane // Ok" data-ep="M" data-dur="176" data-src="bdb1ac8afd.mp3" data-root="65.41" data-bpm="136" data-wave="sawtooth">
         <span class="tline"><span class="no">01.</span><span class="tt">Novocane // Ok</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:56</span><span class="st">STATUS: <b>OK</b></span></span>
         <span class="blocks" aria-hidden="true"><i></i></span>
@@ -760,11 +769,11 @@
   </section>
 
   <section class="ep-group" aria-label="EP 03 — Rated M">
-    <div class="ep-head">
-      <img class="ep-thumb" src="6056cfbdae.jpg" alt="Rated M EP cover: a grooved silver slab standing against a pink background" />
-      <span>&gt; EP.03 :: RATED M — 8 TRACKS</span>
-    </div>
-    <div class="tracks">
+    <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep3" aria-label="EP.03 Rated M, 8 tracks">
+      <img class="ep-thumb" src="6056cfbdae.jpg" alt="" />
+      <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.03 :: RATED M — 8 TRACKS</span>
+    </button>
+    <div class="tracks" id="tracks-ep3" hidden>
       <button class="track" type="button" data-title="Oh Oh" data-ep="RATED M" data-dur="166" data-root="55.00" data-bpm="138" data-wave="square">
         <span class="tline"><span class="no">01.</span><span class="tt">Oh Oh</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:46</span><span class="st">STATUS: <b>SKETCH</b></span></span>
         <span class="blocks" aria-hidden="true"><i></i></span>
@@ -897,6 +906,79 @@
     s = (s * 16807) % 2147483647;
     tr.idleMeter = meterStr(0.15 + ((s % 1000) / 1000) * 0.55);
     tr.meterEl.textContent = tr.idleMeter;
+  });
+
+  /* ================================================================
+     EP COLLAPSE — tracklists start hidden; only the EP lines show.
+     Tapping anywhere on a line flips its arrow > to v and unfolds
+     that EP's tracks (tap again to fold). EPs toggle independently,
+     so an open list can be scrolled past to the next EP line.
+  ================================================================ */
+  var bayEl = $("#bay");
+  var epGroups = $$(".ep-group").map(function(g){
+    var head = $(".ep-head", g), list = $(".tracks", g);
+    list.inert = true; /* hidden in markup; inert until first opened */
+    return { el:g, head:head, list:list, arrow:$(".ep-arrow", g),
+             title:$(".ep-title", g).textContent, open:false, anim:null };
+  });
+  function groupForTrack(i){
+    var g = tracks[i].el.closest(".ep-group");
+    for(var k = 0; k < epGroups.length; k++) if(epGroups[k].el === g) return epGroups[k];
+    return null;
+  }
+  function setEpOpen(group, open, opts){
+    if(!group || group.open === open) return;
+    opts = opts || {};
+    group.open = open;
+    group.head.setAttribute("aria-expanded", open ? "true" : "false");
+    group.arrow.textContent = open ? "v" : ">";
+    group.list.inert = !open;
+    if(!opts.silent) log(group.title + (open ? " — OPEN" : " — CLOSED"));
+    var list = group.list;
+    if(reduced || opts.instant || !list.animate){
+      if(group.anim){ group.anim.cancel(); group.anim = null; }
+      list.hidden = !open;
+      list.style.overflow = "";
+    } else {
+      var fromH = list.hidden ? 0 : list.offsetHeight;
+      if(group.anim) group.anim.cancel();
+      if(open) list.hidden = false;
+      var margin = window.getComputedStyle(list).marginTop;
+      var toH = open ? list.scrollHeight : 0;
+      list.style.overflow = "hidden";
+      var anim = list.animate([
+        { height:fromH + "px", marginTop:open ? "0px" : margin, opacity:open ? .35 : 1 },
+        { height:toH + "px", marginTop:open ? margin : "0px", opacity:open ? 1 : .35 }
+      ], { duration:380, easing:"cubic-bezier(.16,1,.3,1)", fill:"forwards" });
+      group.anim = anim;
+      anim.onfinish = function(){
+        if(group.anim !== anim) return;
+        group.anim = null;
+        if(!group.open) list.hidden = true;
+        list.style.overflow = "";
+        anim.cancel(); /* drop the fill; final state is in the DOM */
+      };
+      anim.oncancel = function(){ if(group.anim === anim) group.anim = null; };
+    }
+    /* opening an EP low in the bay: glide its line to the top of the
+       bay so the unfolding list is in view (delayed until the list
+       has expanded enough for the bay to have scroll range) */
+    if(open && opts.scroll){
+      var bayRect = bayEl.getBoundingClientRect();
+      var headRect = group.head.getBoundingClientRect();
+      if(headRect.top > bayRect.top + bayRect.height * .4){
+        var target = bayEl.scrollTop + headRect.top - bayRect.top - 2;
+        setTimeout(function(){
+          bayEl.scrollTo({ top:target, behavior:reduced ? "auto" : "smooth" });
+        }, reduced || opts.instant ? 0 : 120);
+      }
+    }
+  }
+  epGroups.forEach(function(group){
+    group.head.addEventListener("click", function(){
+      if(!powerOn) return;
+      setEpOpen(group, !group.open, { scroll:true });
+    });
   });
 
   /* ---------- real-audio element ---------- */
@@ -1140,7 +1222,13 @@
   }
   function loadTrack(i, autoplay){
     if(!powerOn) return;
+    var prevGroup = groupForTrack(cur);
     cur = (i + tracks.length) % tracks.length;
+    /* crossing into another EP (NEXT/PREV/auto-advance) unfolds it so
+       the playing row is visible; within the same EP the user's own
+       open/closed choice is left alone */
+    var newGroup = groupForTrack(cur);
+    if(newGroup !== prevGroup) setEpOpen(newGroup, true, { scroll:true, silent:true });
     elapsed = 0; lastTs = null;
     var wasPlaying = playing;
     stopReal();
@@ -1412,7 +1500,8 @@
   }
 
   /* --- bay reveals: rows rise in as they enter, once each.
-         First batch is delayed into the boot choreography. --- */
+         Rows start inside collapsed EPs, so this fires when an
+         EP is opened (and again as its list is scrolled). --- */
   var bay = $("#bay");
   /* Only rows visible at load pre-hide (boot stagger). Rows below the
      bay fold stay fully opaque and rise via WAAPI when scrolled in —
@@ -1428,7 +1517,6 @@
     }
   }
   if(!reduced && window.IntersectionObserver){
-    var firstBatch = true;
     var bayRect0 = bay.getBoundingClientRect();
     rows.forEach(function(r){
       var rr = r.getBoundingClientRect();
@@ -1437,10 +1525,9 @@
     var io = new IntersectionObserver(function(entries){
       var vis = entries.filter(function(en){ return en.isIntersecting; });
       vis.forEach(function(en, idx){
-        revealRow(en.target, (firstBatch ? 700 : 0) + idx * 55);
+        revealRow(en.target, idx * 55);
         io.unobserve(en.target);
       });
-      if(vis.length) firstBatch = false;
     }, { root: bay, threshold: .12 });
     rows.forEach(function(r){ io.observe(r); });
   }
@@ -1491,6 +1578,9 @@
                 { opacity:1, transform:"none" }], 480, 560 + i * 62, SPRING);
     });
     anim($(".tl-head"), [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 700);
+    $$(".ep-head").forEach(function(h, i){
+      anim(h, [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 760 + i * 70);
+    });
     anim($(".lcd"), [{ opacity:0 }, { opacity:1, offset:.25 }, { opacity:.25, offset:.42 },
                       { opacity:1, offset:.6 }, { opacity:.5, offset:.76 }, { opacity:1 }], 460, 920, "steps(1,end)");
     anim($(".deck-foot"), [{ opacity:0 }, { opacity:1 }], 520, 1010);
@@ -1521,6 +1611,9 @@
         t.meterEl.textContent = t.idleMeter;
       });
       lufsMs = 0; lufsEl.textContent = "--.-";
+      /* power cycle folds every EP back to its line, bay rewound */
+      epGroups.forEach(function(g){ setEpOpen(g, false, { instant:true, silent:true }); });
+      bay.scrollTop = 0;
       /* kill anything mid-flight: boot WAAPI, scrambles, log typing */
       if(panel.getAnimations) panel.getAnimations({ subtree:true }).forEach(function(a){
         try{ a.cancel(); }catch(e){}
