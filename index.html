@@ -332,18 +332,21 @@
   .tline .st{ margin-left:auto; font-weight:500; color:var(--ink-soft); white-space:nowrap; }
   .tline .st b{ font-weight:800; color:var(--ink); }
   @media (max-width:520px){ .tline .st{ margin-left:0; } }
-  /* block meter — printed bars; the current row's bars fill black with progress */
+  /* EQ / seek bars — ONE set of vertical bars, no background bar
+     layer behind them. Unplayed bars are light grey; as the song
+     plays (or wherever a tap/slide selects) the bars fill in dark
+     up to that point, so the dark/light boundary is the position.
+     Bar heights come from the track's loudness envelope. */
   .blocks{
-    position:relative; display:block; height:15px; margin-top:6px;
-    background:repeating-linear-gradient(90deg, rgba(23,24,26,.82) 0 13px, transparent 13px 16.5px);
+    position:relative; display:flex; align-items:center; gap:2px;
+    height:22px; margin-top:6px; background:none;
   }
-  .track.active .blocks{
-    background:repeating-linear-gradient(90deg, rgba(23,24,26,.18) 0 13px, transparent 13px 16.5px);
+  .blocks .bar{
+    flex:1 1 0; min-width:0; border-radius:1px;
+    background:#a9adb0; /* unplayed: light grey */
+    transform-origin:50% 50%;
   }
-  .blocks i{
-    position:absolute; left:0; top:0; bottom:0; width:0%; display:block;
-    background:repeating-linear-gradient(90deg, var(--ink) 0 13px, transparent 13px 16.5px);
-  }
+  .blocks .bar.played{ background:var(--ink); } /* played/selected: dark */
   /* finger-scrub surfaces: the playing row's block meter and the
      SIGNAL pill. touch-action:none means a horizontal slide is
      ours from the first pixel — the bay cannot steal it for
@@ -354,11 +357,13 @@
      layout and visuals do not move. */
   .track.active .blocks{ touch-action:none; cursor:ew-resize; }
   .track.active .blocks::after{
-    content:""; position:absolute; left:0; right:0; top:-11px; bottom:-11px;
+    content:""; position:absolute; left:0; right:0; top:-6px; bottom:-6px;
   }
+  /* the SIGNAL pill is a secondary slide surface (visible even when
+     the playing EP is folded). Scrubbing changes NOTHING visually
+     except the bars filling dark to the finger: no outline lines,
+     no pill flash, no layout shift. */
   .scanpill{ touch-action:none; cursor:ew-resize; }
-  .panel.scrubbing .scanpill{ border-color:var(--orange-deep); }
-  .panel.scrubbing .track.active .blocks{ outline:1px solid var(--orange-deep); outline-offset:2px; }
 
   /* ---------- footer line (end of panel, like the mockup) ---------- */
   .deck-foot{
@@ -538,14 +543,15 @@
     .ep-thumb{ width:6.8cqw; height:6.8cqw; }
     .tracks{ margin-top:1.18cqw; }
     /* one track ≈ 9.4cqw tall at the frozen ratio */
-    .track{ padding:1.67cqw 0 1.76cqw; }
+    .track{ padding:1.67cqw 2cqw 1.76cqw; }
     .tline{
       flex-wrap:nowrap; white-space:nowrap;
       font-size:2.3cqw; letter-spacing:.02em; gap:0 1.1cqw; line-height:1.35;
     }
     .tline .tt{ overflow:hidden; text-overflow:ellipsis; min-width:0; }
-    .tline .st{ margin-left:auto; }
-    .blocks{ height:2.06cqw; margin-top:1.08cqw; }
+    .tline .st{ margin-left:auto; flex:none; }
+    .tline .meter{ display:none; }
+    .blocks{ height:5.2cqw; margin-top:1.4cqw; }
 
     /* LCD — slim strip, top ~91.7%H, inset 5.5%W like the photo */
     .lcd{ margin:2.35cqw 5.5cqw 0; }
@@ -604,19 +610,16 @@
     0%,100%{ filter:drop-shadow(0 6px 12px rgba(209,78,0,.42)); }
     50%{ filter:drop-shadow(0 6px 16px rgba(209,78,0,.55)) drop-shadow(0 0 18px rgba(255,106,0,.45)); }
   }
-  .tbtn:focus-visible,.track:focus-visible,.ep-head:focus-visible{ outline:2px solid var(--orange-deep); outline-offset:3px; }
+  .tbtn:focus-visible,.track:focus-visible,.ep-head:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
 
   /* tactile rows + reveal-on-enter (once per row) */
   .track{ transition:background .2s ease, transform .45s cubic-bezier(.34,1.7,.64,1), opacity .55s cubic-bezier(.16,1,.3,1); will-change:transform,opacity; }
-  .track:active{ transform:scale(.992) translateX(2px); transition-duration:.07s; }
+  .track:active{ background:rgba(23,24,26,.08); }
   .track.rv{ opacity:0; transform:translateY(14px); }
   .track.rv.in{ opacity:1; transform:none; }
-  /* live equalizer inside the playing row's block meter */
-  .blocks .eq{ position:absolute; inset:0; display:flex; align-items:flex-end; gap:2px; opacity:0; transition:opacity .3s ease; pointer-events:none; }
-  .blocks .eq i{ position:static; flex:1 1 0; height:100%; width:auto; background:var(--ink);
-    transform:scaleY(.08); transform-origin:50% 100%; will-change:transform; }
-  .track.eq-on .blocks .eq{ opacity:1; }
-  .track.eq-on .blocks > i{ opacity:.5; }
+  /* the playing row's bars move with the level (transform only);
+     their colour — light grey ahead, dark behind the playhead —
+     is the progress readout and the seek surface in one */
 
   /* sticky EP headers inside the bay — backdrop via ::before so the
      header's flow size (and every measured spacing) is unchanged */
@@ -666,7 +669,7 @@
   .side-btn::after{
     content:""; position:absolute; inset:-14px -2px -14px -26px;
   }
-  .side-btn:focus-visible{ outline:2px solid var(--orange-deep); outline-offset:3px; }
+  .side-btn:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
   .panel::after{
     content:""; position:absolute; inset:0; z-index:2;
     border-radius:inherit; background:#000; opacity:0;
@@ -808,7 +811,7 @@
        play sequence: REC ROOM, then EP.01 M, then EP.02 MAXX. -->
   <button class="track single" type="button" data-title="REC ROOM" data-ep="SINGLE" data-dur="182" data-src="3bce91a2e3.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
     <span class="tline"><span class="no">01.</span><span class="tt">REC ROOM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">3:02</span><span class="st">STATUS: <b>OK</b></span></span>
-    <span class="blocks" aria-hidden="true"><i></i></span>
+    <span class="blocks" aria-hidden="true"></span>
   </button>
 
   <section class="ep-group" aria-label="EP 01 — M">
@@ -819,23 +822,23 @@
     <div class="tracks" id="tracks-ep1" hidden>
       <button class="track" type="button" data-title="Novocane // Ok" data-ep="M" data-dur="176" data-src="bdb1ac8afd.mp3" data-root="65.41" data-bpm="136" data-wave="sawtooth">
         <span class="tline"><span class="no">01.</span><span class="tt">Novocane // Ok</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:56</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Woke Up" data-ep="M" data-dur="154" data-src="2d72c84a01.mp3" data-root="58.27" data-bpm="146" data-wave="square">
         <span class="tline"><span class="no">02.</span><span class="tt">Woke Up</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:34</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="444 AM" data-ep="M" data-dur="146" data-src="44cbf832d6.mp3" data-root="43.65" data-bpm="112" data-wave="triangle">
         <span class="tline"><span class="no">03.</span><span class="tt">444 AM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:26</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Souls" data-ep="M" data-dur="142" data-src="c10bcf092f.mp3" data-root="55.00" data-bpm="108" data-wave="sine">
         <span class="tline"><span class="no">04.</span><span class="tt">Souls</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:22</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="What You Wanna Do?" data-ep="M" data-dur="142" data-src="77bfbd1495.mp3" data-root="61.74" data-bpm="130" data-wave="sawtooth">
         <span class="tline"><span class="no">05.</span><span class="tt">What You Wanna Do?</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:22</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
     </div>
   </section>
@@ -848,27 +851,27 @@
     <div class="tracks" id="tracks-ep2" hidden>
       <button class="track" type="button" data-title="NLM" data-ep="MAXX" data-dur="143" data-src="4f7a1a5c5a.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
         <span class="tline"><span class="no">01.</span><span class="tt">NLM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:23</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Legit" data-ep="MAXX" data-dur="117" data-src="0d5f98ad6f.mp3" data-root="49.00" data-bpm="132" data-wave="square">
         <span class="tline"><span class="no">02.</span><span class="tt">Legit</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:57</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Stick It Baby" data-ep="MAXX" data-dur="114" data-src="808bfd6d71.mp3" data-root="65.41" data-bpm="148" data-wave="sawtooth">
         <span class="tline"><span class="no">03.</span><span class="tt">Stick It Baby</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:54</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="FYH" data-ep="MAXX" data-dur="119" data-src="70e111618b.mp3" data-root="58.27" data-bpm="126" data-wave="triangle">
         <span class="tline"><span class="no">04.</span><span class="tt">FYH</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:59</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="See You Later" data-ep="MAXX" data-dur="103" data-src="98f24e8f59.mp3" data-root="43.65" data-bpm="118" data-wave="sawtooth">
         <span class="tline"><span class="no">05.</span><span class="tt">See You Later</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:43</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Get Like Me" data-ep="MAXX" data-dur="126" data-src="694ec9d51c.mp3" data-root="61.74" data-bpm="152" data-wave="square">
         <span class="tline"><span class="no">06.</span><span class="tt">Get Like Me</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:06</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
     </div>
   </section>
@@ -885,35 +888,35 @@
     <div class="tracks" id="tracks-ep3" hidden>
       <button class="track" type="button" data-title="Oh Oh" data-ep="RATED M" data-dur="166" data-root="55.00" data-bpm="138" data-wave="square">
         <span class="tline"><span class="no">01.</span><span class="tt">Oh Oh</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:46</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="What Im On" data-ep="RATED M" data-dur="121" data-src="audio/rated-what-im-on.mp3" data-root="49.00" data-bpm="128" data-wave="sawtooth">
         <span class="tline"><span class="no">02.</span><span class="tt">What Im On</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:01</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Once Again" data-ep="RATED M" data-dur="132" data-src="audio/rated-once-again.mp3" data-root="65.41" data-bpm="120" data-wave="triangle">
         <span class="tline"><span class="no">03.</span><span class="tt">Once Again</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:12</span><span class="st">STATUS: <b>OK</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Geekin On My Own" data-ep="RATED M" data-dur="172" data-root="58.27" data-bpm="144" data-wave="square">
         <span class="tline"><span class="no">04.</span><span class="tt">Geekin On My Own</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:52</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="South Side" data-ep="RATED M" data-dur="168" data-root="43.65" data-bpm="134" data-wave="sawtooth">
         <span class="tline"><span class="no">05.</span><span class="tt">South Side</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:48</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Private Club" data-ep="RATED M" data-dur="178" data-root="61.74" data-bpm="124" data-wave="triangle">
         <span class="tline"><span class="no">06.</span><span class="tt">Private Club</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:58</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Cold" data-ep="RATED M" data-dur="180" data-root="55.00" data-bpm="116" data-wave="sawtooth">
         <span class="tline"><span class="no">07.</span><span class="tt">Cold</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">3:00</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
       <button class="track" type="button" data-title="Cold Pt.2" data-ep="RATED M" data-dur="186" data-root="49.00" data-bpm="122" data-wave="square">
         <span class="tline"><span class="no">08.</span><span class="tt">Cold Pt.2</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">3:06</span><span class="st">STATUS: <b>SKETCH</b></span></span>
-        <span class="blocks" aria-hidden="true"><i></i></span>
+        <span class="blocks" aria-hidden="true"></span>
       </button>
     </div>
   </section>
@@ -923,6 +926,17 @@
 
   <!-- LCD readout — inset strip at the bottom of the module -->
   <div class="lcd" role="region" aria-label="Player readout">
+    <!-- Real tracks play through this ONE plain native element,
+         Spotify-style: no WebAudio routing, no runtime decoding.
+         It is RENDERED in the layout with its controls attribute,
+         integrated into the LCD strip and hidden by SIZE only
+         (2x2px, clipped by the strip) — never display:none,
+         visibility:hidden or opacity:0, all of which make iOS
+         treat it as non-presentable page audio and pause it when
+         the phone locks. preload="metadata", same-origin file,
+         play() called synchronously inside the tap handler. -->
+    <audio id="audioEl" controls preload="metadata" playsinline webkit-playsinline
+           style="position:absolute;right:0;bottom:0;width:2px;height:2px"></audio>
     <div class="lcd-in">
       <div class="lcd-cell lcd-vol">
         <span>VOL</span>
@@ -944,21 +958,6 @@
   <div id="toolbarHint">HIDE TOOLBAR</div>
 </div>
 
-<!-- Real tracks play through this native element ONLY — never routed
-     through WebAudio. iOS suspends an AudioContext when the tab/app
-     is swiped away; a media element routed through it warbles in
-     pitch on return and cannot play in the background. The element
-     on its own keeps playing (tab switch, app switch, lock screen)
-     at a locked 1.0 rate until the page is closed.
-     LOCK-SCREEN RULES (learned from a real iPhone stopping on lock):
-     the element must be RENDERED in the DOM — a `hidden` attribute
-     (display:none) makes iOS treat it as non-presentable, so it
-     grants no background playback and no Now Playing controls.
-     It is therefore visually hidden with CSS (1px, transparent)
-     but never display:none. preload="auto" so background
-     auto-advance has the next file ready. -->
-<audio id="audioEl" preload="auto" playsinline webkit-playsinline
-       style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></audio>
 <script>
 (function(){
   "use strict";
@@ -1012,7 +1011,6 @@
       seed: Math.abs((r.getAttribute("data-title").length * 7919) % 997),
       meterEl: $(".meter", r),
       statusEl: $(".st b", r),
-      fillEl: $(".blocks i", r),
       blocksEl: $(".blocks", r),
       baseStatus: r.getAttribute("data-src") ? "OK" : "SKETCH"
     };
@@ -1020,6 +1018,83 @@
   var cur = 0, playing = false, started = false, elapsed = 0, lastTs = null;
   var scrubbing = false, suppressClickUntil = 0;
   var vol = 62;
+
+  /* Precomputed loudness envelopes, one per real track: RMS level
+     in 200 equal segments across the file, computed from the MP3s
+     at build time (ffmpeg) and embedded here as bytes
+     (byte = dBFS mapped -55..0). The SPL readout, scope level and
+     EQ bar heights read this table — the page NEVER fetches or
+     decodes audio at runtime, and no AudioContext exists during a
+     real-track session, so nothing competes with the native
+     element's background/lock-screen playback. */
+  var ENV_B64 = {
+    "m-444-am.mp3": "XIyKenOHl4txc4mJe3qEn4uw5evh4ert4vDu7O3h4urt4urt7+zk4ers5Ors7PHk4unt6evu6+rO0NnnzuHg4+Lhx8/g4c/p48O50NDOysnOzc/L2NPMzc/TwsPk49/g5ebk5efn6OXk5+nh5OTt6OLf7urm8O3t7eTh7O/k6/Lh4+He4eXh4+Tj5OLf3+Xl5uXk8eXh6Ozm6uzt8Ojj4fDo6e/t5uLLzt/gyeHq3uC8v97ezN/g3rK0sKObkH1cQzYzDgAAAAA=",
+    "m-novocane-ok.mp3": "sKGZjK6foIOssZ2cl6ykpJq05c/n6d3e5efl6dLl6d3f4ubm6NTj6Nzj4uXm6dfi6NPn4+fh7tjh5dPl3+Lh69rd59bk3t/m6tve6Nvm1efp6+Dd6d7k1ufm6tvE283fwb7euuDD09Tdx73gxeDE0NvfxrzgxOjHv+Dczb3fu9bZ0szM4NfSzNTc1MzI3tXRyeTY4ebS597k4Oza4ebV5uDh4e3a4OXV5N3h5Orc3ObY49bk4tfPpdKryY+Et5igcI12f0I4TgA=",
+    "m-souls.mp3": "8+bq8e/l3e3o9OXo8e/m2u3q9Onn8u/o3evt8+np8vDn3Ovs9Obn8u/n3+zq9Ofm8vDl1+vs9Obl8u/m3+zq9Ojm8+/m1erq9Obl8/Dn3uzn9efl9PDm2Ozr9efg9O7q3+7o9unn9PHr1+nq9efg9fDn3+vp9ejf9fDl2Ovp9unj9fHp4+3n9urj9fHm3ezr9ubi8/Ho3ezi9ujj8/Ho1+vl9+jg8vDr4O3i+Ono8vPs2Onm9+Td5+PRytC+1cG5wbypm6aWkgA=",
+    "m-what-you-wanna-do.mp3": "69ft4+vf2+vu3t7s6eG76vLo0/Ho6NTn7e7c7Obt39/t6uTh7erkyezy5NLx6efV5+nt3Ovl7eDl7u/h4O3r48bs7ufU8erm1uju7Nvs5uze4e3Nwb3OwMXGw8bHx8K7ys7HwdzO6szeyuDh3sfj2t3Nv97r5M/x6ebT6e3s2+3k69vi7Org5enr4M3s8eLP8enl1Ojr7dns5e3f5u3v4OTr7OLE7e/m0PLq5tPp7uvZ7ebs3eLsyZCHeHFoWVM8OSkdAAAAAAA=",
+    "m-woke-up.mp3": "a4mPg3x8iXx+eI+CgIOgo97l1unr5eXr5+re5Ofs4+zm6+Da6Ovh5+vr49bn7OTl6+jn2uPm6eHq5uvf3ebr4uno6ePS5+rj5erp5drl5+jk6+Xl3dfk5eDk4+Xg0eXl4ebl6OLW5Onl4enl6d/g5urh6eTp39Xo6eHl6Onh2OXp4+Po5Ofd4ubo4urk6d/d5ujf5ujp4NXm6eHi6ejj2uHl5+Pr5ufd2eTo3ubm6N/S5unf4+fm3s3W1dCzp42AXDQZAAAAAAA=",
+    "maxx-fyh.mp3": "q7K8p7m7ysCMw8XLy9DR4tS+3+Do5ufj6eXf5N7o5OPl6OXd5d7n5ODo5Ofd5N/o4+Do5ufh3efr5+To7Ofo6OTr6OXn6unp597p5d/m4ejj5d7q49/m5Ojm4+Po5+Dj5Onk3+Pk5+Hk4+jl4OPk5+Xn4+rm3+Th5eXk5Onk3eXd6OTm4+nk3uXe6+Xj5+Xm3+Hk6ujk7Ojq5ejk6+jl6evp5+rk7Ojl6ezp6erk7enk6urs6Onf5dnN0cvMwLevsaeUkoV7Xig=",
+    "maxx-get-like-me.mp3": "npyZm6Krm6OeoaSknaSgqaWln7zkzrvk5eXFteXl5cu25uXmx8Dl5bu/vcbD5b285OTmx7vl5ubAv+Tk5c295OXkxbnk5eXNvOXl5sq95OXmy8Dl5ubGwuXl5c6/5uXmycLm5La9vsTBwMW9xL7FwLvGv8jCxMbBtb++tLm2v8K5v8DCvbq6vL/Dw7vlzLjl5eXEtuXl5Mq25ubkx8Hl5bnBvsXK5L285Obkx7vl6OTAwOTjmp6cqqqsnpGWmaWhorCur6qmoqo=",
+    "maxx-legit.mp3": "39nk5Nzg2eTk3uDY5OPc4Nrk497k2uro1ubj6efk5dzp5tvm4+ro5uba6eXc5uPp5uTn3enm2+Tj6efl59/o5tvm5Onn4+bf6ObY5+Pp5+Hl2ejl1+bh5+Tg5drn5dfn4Ofn4+HZ4+LV49nk5N3i2uXi2eLb4+Tf5t3o5tjn4+jk4ebe6OXY5eLn5+Pk3Ofl2eTh5uTk5N3n5t3l4ebo5OXa5uTV5uDm4uDl2ubk1uff5ufi5Nnl4Mfd1dbQxcOwtaiDkHdlPwA=",
+    "maxx-nlm.mp3": "gqGeiIGPpZCBtKaUs5mvmKKe6/Hv8fDw7/Hw8O/w8vDw7/Dw8vLz8/Lz8vPy8+/w8e/w7/Dw8O/w8O7v7+/w8O/v8e/w7+7w8PDx8fDy7/Dx8PDv8vHx7+i/wse72+/w7u7v7u/v8O/w7+7w8fPy8/Pz8vD08vPu8PHx7+7y7/Dw8/Py8/Hz8vPy9PTy9PPz8/Hu7/Dv8O7v7/Dt7+/v8O3u8PHy8/Py8/Lx8/Py8/Ty9PLmmY+VndDc18/Iw7q0q6SZj4BvWy4=",
+    "maxx-see-you-later.mp3": "6Onp6ejn3efq6Orm6Ojq6ejq5urh5Ono6uXq5uzo6unk6eLf6Ojo5ufk2+nq6Obn5dro6ejo5+bo6ejn6eXm6eno5+nl6Ofq6Onq5Ong4efq6ePp5evo6ejm6ePb5+no5ejj6eno5+fn5tzo6ejo5uXo6Ojm6eXn3uXo6Onk6N/j5+np5Onh4Ofp6eXo4+vp6enl5+TZ6eno5+fk6erp6Ojn5tzn6Ojo5ufo4tPGvKqkj4uGfHJeXUY8OTQoGBUCAAAAAAAAAAA=",
+    "maxx-stick-it-baby.mp3": "6efu6uXq6efm6ern6+bn4+Tf4ebm5enm5efp5efm5ufq5uXg5ODl4ujq6Ofk5uvk5uTn6enm4uPp4OPj5enk6OXl5uPl5eTl4ebl4OTe4uDo6eno5ufr5ejn5ufo5uXj497o4+bo5ubn6Orh5+no6Obm5+Lm4OPk5uXm5+bn6OHl5eXl4+bj4ePY4uDo6Obl5Onr3ubi5+nm5ufi5Nbh4eno5ebl6urf5+fo6Obn5eTm2ePi6uji4Nnd2cXPzMrFvry1sq2Vop0=",
+    "rated-once-again.mp3": "qZ2gn5WSlJqWqKCfn5STmJ2n5+jn3+nl7OTi6uTr5Ofo7eTq7Obs5OHp7ebi6ePr5tzs6ujr7eft3uLq6+Tj5+Xr497s5+nc4efq5eHq5ezi5+Xq4uTo4uvi7err5eLq5evj3+vr4+Hp5+vk7MjHuL+9wb+/w8DGv8bCx8DGzuno6+Po5Orl3Ofl7OTj6uvm6uzj6eLb6uni4ufk6eHe6+nl3OTi7N7e6ejk4ufk6OHh6ufq4u7i4NPL0sbMvLm6uayjqZ2ikJY=",
+    "rated-what-im-on.mp3": "n7zCv7a/wbnBuMG+tre/wr/D7+nVw9r07+nu6+fbydTs6ubs7+vUvcn08Obw6undw7zu6+br7e7Zvr3x8OTy6erfz7/p6+Xr7PDev7/t8ubx6urh0r3l7OXq5r66urm9vb28ur3At7q8vcG0vfLlyb7k8uzt6+zn2MHc7enn7e7ozsDd8+3q7uvn3MfW6+rm6+/r1LnK9fHo8Orp3sy97evm6+7u2L298vHk8evq38e56+zj7OGogmpPeIWQfIB8eEtDVGJNDgA=",
+    "rec-room.mp3": "uMS+2dbY19LQzczIyM7r4+7t6+nu7eDv7O7m7vDi7e3v5uvu5e7x8evv8ejs7+/n7u7p6e3v5PHt2uDi4uDZ58vm2ujf2drt5O7v6+ru7uTv7e3o7fDi7uzw5u7t5Ozv5+Tl7ejr7u/m7e/n7O3v5e/pv8XF29ra1tDDydrb19XY0tnU09XX09TZ2NbV1t3b2+Dd2uLU1d/h5t/i6+bu7fHk7u7l6+3x5e/u6Ovt7+bv7+vr7fHm7uzLx7/PwsTBwcbHysLGvo0="
+  };
+  var NBARS = 56;
+  function paintBars(tr, prog){
+    var n = Math.round(Math.min(1, Math.max(0, prog)) * tr.bars.length);
+    if(tr.painted === n) return;
+    tr.painted = n;
+    for(var i = 0; i < tr.bars.length; i++)
+      tr.bars[i].classList.toggle("played", i < n);
+  }
+  tracks.forEach(function(tr){
+    tr.bars = []; tr.painted = -1; tr.envBytes = null;
+    var key = tr.src ? tr.src.split("/").pop() : null;
+    var b64 = key && ENV_B64[key];
+    if(b64){
+      try{
+        var bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        tr.envBytes = bytes;
+      }catch(e){ tr.envBytes = null; }
+    }
+    /* bar heights from the envelope, normalised per track: the
+       masters are loud and flat in absolute terms, so height maps
+       the track's own quiet-to-loud range (10th percentile to
+       peak) or every bar would stand at full height as one band */
+    var avgs = [], lo = 0, hi = 1;
+    if(tr.envBytes){
+      for(var b0 = 0; b0 < NBARS; b0++){
+        var s0 = Math.floor(b0 * tr.envBytes.length / NBARS);
+        var s1 = Math.max(s0 + 1, Math.floor((b0 + 1) * tr.envBytes.length / NBARS));
+        var sum = 0;
+        for(var j = s0; j < s1; j++) sum += tr.envBytes[j];
+        avgs.push(sum / (s1 - s0));
+      }
+      var sorted = avgs.slice().sort(function(x, y){ return x - y; });
+      lo = sorted[Math.floor(NBARS * 0.1)];
+      hi = Math.max(lo + 1, sorted[NBARS - 1]);
+    }
+    for(var b = 0; b < NBARS; b++){
+      var h;
+      if(tr.envBytes){
+        h = 0.2 + 0.8 * Math.pow(
+          Math.min(1, Math.max(0, (avgs[b] - lo) / (hi - lo))), 0.7);
+      } else {
+        var sd = (tr.seed * (b + 7) * 16807) % 2147483647;
+        h = 0.3 + ((sd % 1000) / 1000) * 0.6;
+      }
+      var bar = document.createElement("span");
+      bar.className = "bar";
+      bar.style.height = Math.round(h * 100) + "%";
+      tr.blocksEl.appendChild(bar);
+      tr.bars.push(bar);
+    }
+  });
 
   /* static bracket-meter fills for idle rows (seeded, like the mockup's readouts) */
   function meterStr(frac){
@@ -1145,9 +1220,15 @@
   });
   var loadedSrc = null;
   function isReal(tr){ return !!(tr && tr.src); }
-  function stopSynth(){
+  function closeSynth(){
     if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
-    if(AC){ stopPad(); if(AC.state === "running") AC.suspend(); }
+    if(AC){
+      stopPad();
+      var ac = AC;
+      AC = null; master = null; analyser = null; freqData = null;
+      meterL = null; meterR = null;
+      try{ ac.close(); }catch(e){}
+    }
   }
   function stopReal(){ try{ audioEl.pause(); }catch(e){} }
   audioEl.addEventListener("loadedmetadata", function(){
@@ -1203,7 +1284,8 @@
   var SCALE = [0,0,3,5,7,10,12,15,12,10,7,5,3,0,-2,0];
   /* WebAudio serves ONLY the synth sketches: synth master feeds
      the analyser that drives the scope + EQ + SPL tap for them.
-     Real MP3s bypass this graph entirely (see startEnvelope). */
+     Real MP3s bypass this graph entirely; their level comes from
+     the precomputed envelope table (ENV_B64). */
   function ensureCtx(){
     if(!AC){
       try{
@@ -1246,58 +1328,23 @@
     return true;
   }
   /* Real tracks are NEVER hooked into WebAudio (see the <audio>
-     note in the markup): no createMediaElementSource, so nothing
-     can suspend, resample or pitch-bend them, and iOS lets the
-     element keep playing in the background. The analyser graph
-     below now serves only the synth sketches.
-     Tradeoff: the live analyser tap is gone for real tracks, so
-     the SPL meter and scope/EQ level for them are driven by a
-     loudness envelope decoded from the actual MP3 file (RMS per
-     100ms, computed once per track in the background, scaled by
-     the volume setting). The level is the track's real level at
-     the playhead; the EQ bar distribution is shaped from it.
-     Decoding uses an OfflineAudioContext, which never touches
-     the audio session or the playing element. */
+     note in the markup): no createMediaElementSource, no fetch,
+     no decode, no AudioContext at all while a real track plays —
+     the plain native element is the whole player, which is what
+     lets iOS keep it playing locked/backgrounded like Spotify.
+     The SPL meter and scope/EQ level read the precomputed
+     envelope table (ENV_B64) at the playhead, scaled by the
+     volume setting: the track's real level, zero runtime cost. */
   function envRms(tr){
-    if(!tr || !tr.env || !tr.env.length) return null;
+    if(!tr || !tr.envBytes || !tr.envBytes.length || !(tr.dur > 0)) return null;
     var t = scrubbing ? elapsed
       : (isReal(tr) && loadedSrc === tr.src ? audioEl.currentTime : elapsed);
-    var i = Math.floor(t / 0.1);
+    var i = Math.floor(t / tr.dur * tr.envBytes.length);
     if(i < 0) i = 0;
-    if(i >= tr.env.length) i = tr.env.length - 1;
-    return tr.env[i];
-  }
-  function startEnvelope(tr){
-    if(!isReal(tr) || tr.env || tr.envState === "loading" || tr.envState === "failed") return;
-    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if(!OAC || !window.fetch){ tr.envState = "failed"; return; }
-    tr.envState = "loading";
-    fetch(tr.src).then(function(r){
-      if(!r.ok) throw new Error("fetch " + r.status);
-      return r.arrayBuffer();
-    }).then(function(buf){
-      return new OAC(1, 1, 44100).decodeAudioData(buf);
-    }).then(function(decoded){
-      var sr = decoded.sampleRate, win = Math.max(1, Math.round(sr * 0.1));
-      var nWin = Math.max(1, Math.ceil(decoded.length / win));
-      var env = new Float32Array(nWin);
-      var chans = [];
-      for(var c = 0; c < decoded.numberOfChannels; c++) chans.push(decoded.getChannelData(c));
-      var w = 0;
-      (function chunk(){
-        var end = Math.min(nWin, w + 240); /* ~24s of audio per slice, no jank */
-        for(; w < end; w++){
-          var start = w * win, stop = Math.min(decoded.length, start + win), sum = 0;
-          for(var ci = 0; ci < chans.length; ci++){
-            var d = chans[ci];
-            for(var i = start; i < stop; i++) sum += d[i] * d[i];
-          }
-          env[w] = Math.sqrt(sum / Math.max(1, (stop - start) * chans.length));
-        }
-        if(w < nWin){ setTimeout(chunk, 0); return; }
-        tr.env = env; tr.envState = "ready";
-      })();
-    }).catch(function(){ tr.envState = "failed"; });
+    if(i >= tr.envBytes.length) i = tr.envBytes.length - 1;
+    var byte = tr.envBytes[i];
+    if(byte <= 2) return 0;
+    return Math.pow(10, (byte / 255 * 55 - 55) / 20);
   }
   /* Media Session: lock-screen / Control Centre metadata and
      transport for the playing track. Handlers are registered
@@ -1457,7 +1504,11 @@
     syncMediaSession();
     tracks.forEach(function(t, i){
       t.el.classList.toggle("active", i === cur && started);
-      t.el.classList.toggle("eq-on", i === cur && started && playing && !reduced);
+      if(i !== cur){
+        paintBars(t, 0);
+        if(t.barsMoving){ t.barsMoving = false;
+          t.bars.forEach(function(b){ b.style.transform = ""; }); }
+      }
       if(i === cur && started) t.statusEl.textContent = playing ? "PLAYING" : "PAUSED";
       else t.statusEl.textContent = t.baseStatus;
     });
@@ -1465,10 +1516,9 @@
   }
   function updateProgress(){
     var tr = tracks[cur], p = tr.dur ? Math.min(1, Math.max(0, elapsed / tr.dur)) : 0;
-    if(started){
-      tr.fillEl.style.width = (p * 100) + "%";
-      tr.meterEl.textContent = meterStr(p);
-    }
+    /* the bars fill dark up to the playhead / finger position */
+    paintBars(tr, started ? p : 0);
+    if(started) tr.meterEl.textContent = meterStr(p);
     /* SIGNAL is the track loading percentage: 0% at the start of
        every song, climbing with playback, 100% at the end.
        Rounding puts 100% on screen for the final stretch instead
@@ -1491,12 +1541,13 @@
     claimPlaybackSession();
     syncMediaSession();
     if(isReal(tr)){
-      stopSynth(); /* synth engine off; the element is not in that graph */
+      closeSynth(); /* no AudioContext exists in a real-track session */
       lockRate();
       audioEl.muted = false;
-      audioEl.preload = "auto"; /* smooth background advance */
-      if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; audioEl.load(); lockRate(); }
-      startEnvelope(tr);
+      /* plain native playback: set the same-origin file and play()
+         synchronously in this tap/ended/handler call — no await,
+         no fetch, no decode, no load() reset before it */
+      if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; }
       var pr = audioEl.play();
       if(pr && pr.catch) pr.catch(function(){});
     } else {
@@ -1531,34 +1582,41 @@
     if(!powerOn) return;
     var prevGroup = groupForTrack(cur);
     cur = (i + tracks.length) % tracks.length;
-    /* crossing into another EP (NEXT/PREV/auto-advance) unfolds it so
-       the playing row is visible; within the same EP the user's own
-       open/closed choice is left alone */
-    var newGroup = groupForTrack(cur);
-    if(newGroup !== prevGroup){
-      if(newGroup) setEpOpen(newGroup, true, { scroll:true, silent:true });
-      /* wrapping back to the REC ROOM single: it sits at the top
-         of the bay, so rewind the bay to show the playing row */
-      else bayEl.scrollTo({ top:0, behavior:reduced ? "auto" : "smooth" });
-    }
     elapsed = 0; lastTs = null;
-    var wasPlaying = playing;
-    var willPlay = !!(autoplay || wasPlaying);
-    stopReal();
-    if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
-    if(AC) stopPad();
+    var willPlay = !!(autoplay || playing);
     /* background auto-advance / lock-screen NEXT: keep `playing`
        true through the swap so the published playbackState never
-       flips to "paused" mid-advance (iOS can drop the session);
-       the src change + play() below run synchronously in the
-       ended/handler call, no await or gesture gate */
+       flips to "paused" mid-advance (iOS can drop the session) */
     playing = willPlay;
-    tracks.forEach(function(t){ t.fillEl.style.width = "0%"; });
-    if(isReal(tracks[cur])){ audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src; audioEl.load(); lockRate(); }
     started = true;
-    log("LOADED " + tracks[cur].title.toUpperCase() + " — " + tracks[cur].ep);
+    if(willPlay){
+      /* play() FIRST, synchronously in the tap/ended/handler call,
+         before any EP unfold/scroll/animation work */
+      play();
+    } else {
+      stopReal();
+      if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+      if(AC){ stopPad(); if(AC.state === "running") AC.suspend(); }
+      if(isReal(tracks[cur]) && loadedSrc !== tracks[cur].src){
+        audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src;
+      }
+      log("LOADED " + tracks[cur].title.toUpperCase() + " — " + tracks[cur].ep);
+    }
+    /* crossing into another EP unfolds it so the playing row is
+       visible; within the same EP the user's own open/closed
+       choice is left alone. While hidden/locked there is no
+       scroll or animation — the list just opens instantly. */
+    var newGroup = groupForTrack(cur);
+    if(newGroup !== prevGroup){
+      var hidden = document.visibilityState && document.visibilityState !== "visible";
+      if(newGroup) setEpOpen(newGroup, true,
+        { scroll:!hidden, silent:true, instant:hidden });
+      /* wrapping back to the REC ROOM single: it sits at the top
+         of the bay, so rewind the bay to show the playing row */
+      else if(!hidden) bayEl.scrollTo({ top:0, behavior:reduced ? "auto" : "smooth" });
+    }
     syncUI();
-    if(willPlay) play();
+    syncPositionState(true);
   }
   $("#playBtn").addEventListener("click", function(){ playing ? pause() : play(); });
   $("#pauseBtn").addEventListener("click", function(){ pause(); });
@@ -1570,13 +1628,13 @@
     else loadTrack(cur - 1, playing);
   });
   /* ---------- seek + finger-slide scrubbing ----------
-     Slide a finger horizontally across the playing row's block
-     meter (or the SIGNAL pill, which is visible even when the
-     EP is folded) and the song follows continuously: SIGNAL,
-     LCD time and the meter fill update live under the finger.
-     Release resumes playing at the new position if it was
-     playing, stays paused if it was paused. A plain tap on the
-     meter still seeks, exactly as before. */
+     The playing row's EQ bars are the seek surface: tap a point
+     and the song jumps there, the bars filling dark up to it;
+     slide a finger across them and the song follows continuously
+     (throttled live seeks, exact seek on release), the dark fill
+     tracking the finger. The SIGNAL pill is a secondary slide
+     surface for when the playing EP is folded. Nothing outlines,
+     flashes or shifts while scrubbing — only the fill moves. */
   var lastScrubSeekAt = 0;
   function seekToFrac(frac, final){
     var tr = tracks[cur];
@@ -1620,12 +1678,8 @@
       scrubPointerId = e.pointerId;
       scrubWasPlaying = playing;
       try{ el.setPointerCapture(e.pointerId); }catch(err){}
-      /* hold the element still while the finger owns the
-         position — repeated live seeks on iOS are a pitch/
-         stall hazard. `playing` stays true, so the deck and
-         lock screen keep showing PLAYING; release resumes. */
-      if(scrubWasPlaying && isReal(tracks[cur])){ try{ audioEl.pause(); }catch(err){} }
-      $("#panel").classList.add("scrubbing");
+      /* the song keeps playing and follows the finger live;
+         `elapsed` is finger-owned until release */
       seekToFrac(fracFromEvent(e), false);
       e.preventDefault();
     });
@@ -1639,17 +1693,16 @@
       var frac = seekToFrac(fracFromEvent(e), true);
       scrubbing = false;
       scrubPointerId = null;
-      $("#panel").classList.remove("scrubbing");
       /* the click that follows a scrub must not toggle pause
          or re-seek from a release point outside the meter */
       suppressClickUntil = Date.now() + 500;
       log("SEEK " + Math.round(frac * 100) + "% — " + tracks[cur].title.toUpperCase());
       if(scrubWasPlaying && playing){
-        if(isReal(tracks[cur])){
+        if(isReal(tracks[cur]) && audioEl.paused && !audioEl.ended){
           lockRate();
           var pr = audioEl.play();
           if(pr && pr.catch) pr.catch(function(){});
-        } else if(AC && AC.state !== "running"){
+        } else if(!isReal(tracks[cur]) && AC && AC.state !== "running"){
           AC.resume();
           nextNoteTime = AC.currentTime + .06;
         }
@@ -1692,10 +1745,8 @@
     var ms = 0;
     var rms = playing && isReal(tracks[cur]) ? envRms(tracks[cur]) : null;
     if(rms !== null){
-      /* real track: loudness from the file's own envelope at the
-         playhead, scaled by the volume setting (see the tradeoff
-         note at startEnvelope). Until the envelope lands the
-         meter honestly reads --.- rather than inventing a level. */
+      /* real track: loudness from the precomputed envelope at
+         the playhead, scaled by the volume setting */
       var scaled = rms * (vol / 100);
       ms = scaled * scaled;
     } else if(playing && !isReal(tracks[cur]) && meterL && meterR && AC && AC.state === "running"){
@@ -1841,14 +1892,6 @@
       { opacity:0, transform:"translate(-50%,-50%) scale(.96) rotate(0deg)" }
     ], { duration:1150, easing:EXPO });
   }
-
-  /* --- live EQ bars inside each row's block meter --- */
-  tracks.forEach(function(tr){
-    var eq = document.createElement("span"); eq.className = "eq"; eq.setAttribute("aria-hidden","true");
-    tr.eqBars = [];
-    for(var i = 0; i < 26; i++){ var b = document.createElement("i"); eq.appendChild(b); tr.eqBars.push(b); }
-    tr.blocksEl.appendChild(eq);
-  });
 
   /* --- living scope canvas --- */
   var scope = $("#scopeFx"), sctx = scope.getContext("2d");
@@ -2082,7 +2125,7 @@
       started = false; elapsed = 0; lastTs = null; cur = 0;
       try{ audioEl.currentTime = 0; }catch(e){}
       tracks.forEach(function(t){
-        t.fillEl.style.width = "0%";
+        paintBars(t, 0);
         t.meterEl.textContent = t.idleMeter;
       });
       lufsMs = 0; lufsEl.textContent = "--.-";
@@ -2132,8 +2175,7 @@
         ripples.push({ r: scopeW * .09, a: .9 }); lastRipple = now;
       }
     } else if(playing && isReal(tracks[cur])){
-      /* envelope still decoding: beat pulse keeps the scope
-         alive; the SPL readout stays --.- until it lands */
+      /* no envelope for this file: beat pulse keeps the scope alive */
       usePseudo = true;
       var ephase = (now / 1000) * (tracks[cur].bpm / 60);
       bassLevel = Math.exp(-(ephase % 1) * 3.6);
@@ -2170,25 +2212,24 @@
 
     drawScope(now, dt);
 
-    /* live EQ on the playing row — the bars ARE the progress
-       readout and the seek surface: bars behind the playhead
-       (left of the song's position) render full-strength ink,
-       bars ahead of it faint, so where the song is reads
-       straight off the EQ. `elapsed` is finger-owned during a
-       scrub, so the boundary slides with the slide. */
+    /* the playing row's bars move with the level around their
+       envelope heights. Colour is NOT touched here: light grey
+       ahead of the playhead, dark behind it (paintBars), so the
+       boundary reads as the song position while the bars dance. */
     if(playing && !reduced){
-      var bars = tracks[cur].eqBars;
-      var prog = tracks[cur].dur ? Math.min(1, Math.max(0, elapsed / tracks[cur].dur)) : 0;
+      var bars = tracks[cur].bars;
+      tracks[cur].barsMoving = true;
       for(var bi = 0; bi < bars.length; bi++){
         var v;
         if(analyser && freqData && !usePseudo && !isReal(tracks[cur])){
           var bin = Math.min(freqData.length - 1, Math.floor(2 * Math.pow(46, bi / (bars.length - 1))));
           v = freqData[bin] / 255;
         } else v = Math.max(.08, (.3 + .55 * bassLevel) * (.55 + .45 * Math.sin(now * .009 + bi * 1.7)));
-        var played = (bi + .5) / bars.length <= prog;
-        bars[bi].style.transform = "scaleY(" + Math.max(.06, Math.pow(v, 1.15)).toFixed(3) + ")";
-        bars[bi].style.opacity = (played ? .55 + .45 * v : .14 + .22 * v).toFixed(3);
+        bars[bi].style.transform = "scaleY(" + (0.62 + 0.55 * Math.pow(v, 1.15)).toFixed(3) + ")";
       }
+    } else if(tracks[cur].barsMoving){
+      tracks[cur].barsMoving = false;
+      tracks[cur].bars.forEach(function(b){ b.style.transform = ""; });
     }
   }
 
