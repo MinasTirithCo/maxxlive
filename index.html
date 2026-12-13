@@ -425,11 +425,11 @@
     }
     .topstrip .r{ display:block; }
 
-    /* header — ONE line like the photo: 2.18cqw fits the ML-01 line
-       of left + right readouts inside the 84cqw content width */
+    /* header — ONE line like the photo: 2.1cqw fits the ML-01 line
+       of left + right readouts (incl. HH:MM:SS clock) in 84cqw */
     .deck-head{
       margin:2.25cqw 8cqw 0; flex-wrap:nowrap; white-space:nowrap;
-      font-size:2.18cqw; letter-spacing:.04em; line-height:1.3; gap:1.5cqw;
+      font-size:2.1cqw; letter-spacing:.04em; line-height:1.3; gap:1.5cqw;
     }
     .deck-head .l,.deck-head .r{ white-space:nowrap; }
     .dash{ margin:2.06cqw 8cqw 0; }
@@ -648,7 +648,7 @@
   <!-- header row -->
   <header class="deck-head">
     <span class="l">ML-01 :: CONTROL DECK :: AUDIO</span>
-    <span class="r">PWR <b>28.4V</b> | SYS <b>OK</b> | <b id="clock">--:--:--Z</b></span>
+    <span class="r">PWR <b id="pwrVal">28.4V</b> | SYS <b>OK</b> | <b id="clock">--:--:--</b></span>
   </header>
   <hr class="dash" />
 
@@ -844,13 +844,13 @@
   /* deck power state — the side button toggles it (see setPower) */
   var powerOn = true;
 
-  /* ---------- live UTC clock ---------- */
+  /* ---------- live local clock (visitor's own timezone) ---------- */
   var clockEl = $("#clock");
   function tickClock(){
     if(!powerOn) return; /* clock freezes with the deck off */
     var d = new Date();
     function p(n){ return ("0" + n).slice(-2); }
-    clockEl.textContent = p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + "Z";
+    clockEl.textContent = p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
   }
   tickClock(); setInterval(tickClock, 1000);
 
@@ -1513,9 +1513,11 @@
      cycle), freezes the clock and makes every control inert
      except the button itself. On replays the boot sequence. */
   var powerBtn = $("#powerBtn");
+  var pwrEl = $("#pwrVal");
   function setPower(on){
     if(on === powerOn) return;
     powerOn = on;
+    pwrEl.textContent = on ? "28.4V" : "0V";
     panel.classList.toggle("off", !on);
     powerBtn.setAttribute("aria-pressed", on ? "true" : "false");
     $$("#panel > *").forEach(function(el){
