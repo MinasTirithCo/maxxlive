@@ -313,11 +313,14 @@
   ============================================================ */
   .lcd{
     margin-top:7px;
-    background:url("d7dd488514.webp") center / 100% 100% no-repeat transparent;
-    /* radius = the plate's own alpha corners (16x20 on 1680x118);
-       no shadow rect behind it — single clean edge at both ends */
-    border-radius:.95% / 16.9%;
-    box-shadow:none;
+    background:url("7292458e35.webp") center / 100% 100% no-repeat #1d1f20;
+    /* clean machined edge: the plate's baked frame (bright bevel
+       lines, chamfered end corners, joint notches) was mirrored out
+       of the asset, so the dark field runs to every edge and this
+       one uniform radius + hairline is the whole outline */
+    border:1px solid rgba(10,11,12,.65);
+    border-radius:6px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
     overflow:hidden;
   }
   .lcd-in{
