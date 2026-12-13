@@ -65,16 +65,14 @@
     border-radius:calc(var(--frame) * .74);
     /* Aluminium field at its TRUE aspect: cover = isotropic crop, never
        stretched, whatever the module aspect — grain and scratches keep
-       their real scale and direction. The machined edge is a separate
-       9-slice frame (below) built from the plate's own corners/edges,
-       so the silhouette survives any aspect too. A whisper of vertical
-       shade keeps the top-light falloff when cover crops the field.
-       overflow stays visible so the side button can protrude.
-       No border, outline or box-shadow on the panel itself: a shadow
-       rect drew a second straight edge outside the corner curve. */
+       their real scale and direction. No edge frame, no gradient
+       overlay, no border/outline/box-shadow: the field runs clean to
+       the panel edge on all four sides, so no light-top/dark-bottom
+       rectangular outline forms against the black surround (the
+       plate's own baked edge shading was mirrored out of the asset).
+       overflow stays visible so the side button can protrude. */
     background:
-      linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.05)),
-      url("c0032e4cc1.webp") center / cover no-repeat,
+      url("4b31b0f6a7.webp") center / cover no-repeat,
       #cfd2d3;
     border:0;
     box-shadow:none;
@@ -83,17 +81,6 @@
   @media (min-width:760px){ .panel{ padding:18px 30px 16px; } }
   .panel > *{ flex:none; }
   .panel > *{ position:relative; z-index:1; }
-  /* machined edge frame — 9-slice border-image from the plate's own
-     corners and edge bands (alu-frame.webp, slice 160). Corners scale
-     uniformly, edges tile at native scale (round): no anisotropic
-     stretch at any panel aspect. Sits above the aluminium field,
-     below all content. */
-  .panel::before{
-    content:""; position:absolute; inset:0; z-index:0;
-    pointer-events:none; box-sizing:border-box;
-    border:var(--frame) solid transparent;
-    border-image:url("d99dcb35db.webp") 160 round;
-  }
 
   /* Phillips screws — corners + mid-height sides */
   .screw{
@@ -627,6 +614,7 @@
   @media (prefers-reduced-motion: reduce){
     .panel::after,#scopeFx,.lcd-in,.side-btn{ transition:none; }
   }
+
 </style>
 </head>
 <body>
