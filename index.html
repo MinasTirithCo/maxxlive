@@ -618,6 +618,38 @@
     .panel::after,#scopeFx,.lcd-in,.side-btn{ transition:none; }
   }
 
+  /* ============================================================
+     HIDE TOOLBAR hint — printed inside the panel, centred in
+     the aluminium strip directly under the footer line, smaller
+     than the footer text. Absolute, so nothing shifts; script
+     shows it only on coarse-pointer devices in a browser tab
+     and removes it once the toolbar collapses (viewport height
+     grows) or if the page starts at full height.
+  ============================================================ */
+  #toolbarHint{
+    position:absolute; left:50%; bottom:4px; z-index:1;
+    transform:translate(-50%, 2px);
+    display:none;
+    padding-left:.22em; /* balances trailing letter-spacing */
+    color:var(--ink-soft);
+    font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size:8px; font-weight:500; letter-spacing:.22em; line-height:1;
+    white-space:nowrap;
+    pointer-events:none; opacity:0;
+    transition:opacity .45s ease, transform .45s ease;
+  }
+  #toolbarHint.show{ display:block; }
+  #toolbarHint.in{ opacity:1; transform:translate(-50%, 0); }
+  #toolbarHint.gone{ opacity:0; transform:translate(-50%, 2px); }
+  /* phone strip under the footer is 2.94cqw tall, footer text
+     1.85cqw — hint at 1.55cqw centred in that strip */
+  @media (max-width:759px){
+    #toolbarHint{ font-size:1.55cqw; bottom:.62cqw; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    #toolbarHint{ transition:none; transform:translate(-50%, 0); }
+  }
+
 </style>
 </head>
 <body>
@@ -822,6 +854,7 @@
     <span>MODE: <b>PLAY</b> | SAMPLE <b>48KHZ</b> | NO CLIP | SAFE</span>
     <span>LOG: <b id="logCount">0001</b> — <b id="logMsg">PLAYBACK READY</b></span>
   </footer>
+  <div id="toolbarHint">HIDE TOOLBAR</div>
 </div>
 
 <script>
@@ -1690,6 +1723,76 @@
   else drawScope(0, 0);
 
   syncUI();
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  /* HIDE TOOLBAR hint: touch devices in a browser tab only —
+     never desktop, never standalone/home-screen. Removed for
+     good once the toolbar collapses (viewport height grows by
+     ~40px+) or if the page already starts at full height. */
+  var hint = document.getElementById("toolbarHint");
+  if(!hint) return;
+  var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  var standalone = (window.matchMedia &&
+      window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true;
+  if(!coarse || standalone){ hint.remove(); return; }
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var baseH = window.innerHeight, baseW = window.innerWidth, done = false;
+
+  /* full height = large viewport (toolbar hidden); if we are
+     already there, there is nothing to hint at */
+  function fullHeight(){
+    var probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;left:0;top:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none;";
+    document.body.appendChild(probe);
+    var h = probe.getBoundingClientRect().height;
+    probe.remove();
+    if(h > 0) return h;
+    return (window.screen && (screen.availHeight || screen.height)) || 0;
+  }
+  function atFullHeight(){
+    var full = fullHeight();
+    return full > 0 && window.innerHeight >= full - 2;
+  }
+
+  function dismiss(){
+    if(done) return;
+    done = true;
+    window.removeEventListener("resize", check);
+    window.removeEventListener("orientationchange", check);
+    if(window.visualViewport) window.visualViewport.removeEventListener("resize", check);
+    hint.classList.remove("in");
+    hint.classList.add("gone");
+    setTimeout(function(){ hint.remove(); }, reduced ? 0 : 500);
+  }
+
+  function check(){
+    if(done) return;
+    /* ignore pinch-zoom: visual height changes, toolbar doesn't */
+    if(window.visualViewport && Math.abs(window.visualViewport.scale - 1) > .01) return;
+    var h = window.innerHeight, w = window.innerWidth;
+    if(Math.abs(w - baseW) > 40){
+      /* rotation: new baseline, re-test for full height */
+      baseW = w; baseH = h;
+      if(atFullHeight()) dismiss();
+      return;
+    }
+    if(h < baseH) baseH = h; /* toolbar came back: track the low point */
+    if(h - baseH >= 40 || atFullHeight()) dismiss();
+  }
+
+  if(atFullHeight()){ hint.remove(); return; }
+
+  hint.classList.add("show");
+  /* let the boot sequence land first, then fade the hint in */
+  setTimeout(function(){ if(!done) hint.classList.add("in"); }, reduced ? 0 : 700);
+  window.addEventListener("resize", check);
+  window.addEventListener("orientationchange", check);
+  if(window.visualViewport) window.visualViewport.addEventListener("resize", check);
 })();
 </script>
 </body>
