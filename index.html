@@ -4,6 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
+<!-- browser chrome blends into the true-black surround; standalone
+     metas make a home-screen launch open with no toolbar at all -->
+<meta name="theme-color" content="#000000" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="MAXX" />
 <link rel="icon" href="data:," />
 <title>MAXX — ML-01 Control Deck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -626,6 +633,42 @@
   .panel.off .lcd::after{ animation:none; opacity:0; }
   @media (prefers-reduced-motion: reduce){
     .panel::after,#scopeFx,.lcd-in,.side-btn{ transition:none; }
+  }
+
+  /* ============================================================
+     TOOLBAR HIDE — touch devices only. Mobile browsers collapse
+     their toolbar when the document scrolls, but the deck is a
+     one-module no-page-scroll layout, so the document gets a
+     120px scroll range under a sticky panel: the page auto-
+     scrolls that range on load (see script), the toolbar
+     minimizes, and the deck never shifts — it stays pinned at
+     the same inset and simply grows as 100dvh expands into the
+     reclaimed space. Dragging the deck up/down afterwards
+     shows/hides the toolbar exactly like a normal page, with
+     the panel visually stationary throughout. Desktop (fine
+     pointer) keeps the original locked layout untouched.
+  ============================================================ */
+  @media (pointer:coarse){
+    html{ overflow-x:hidden; overflow-y:auto; }
+    body{
+      display:block;
+      height:auto;
+      min-height:calc(100dvh + 120px);
+      overflow:visible;
+    }
+    /* the scroll range itself — pure black, below the deck */
+    body::after{ content:""; display:block; height:120px; }
+    .panel{
+      position:sticky;
+      top:4px;
+      height:calc(100dvh - 4px - max(var(--bottom-padding, 0px), 4px));
+    }
+  }
+  @media (pointer:coarse) and (min-width:760px){
+    .panel{
+      top:12px;
+      height:calc(100dvh - 12px - max(var(--bottom-padding, 0px), 12px));
+    }
   }
 </style>
 </head>
@@ -1699,6 +1742,34 @@
   else drawScope(0, 0);
 
   syncUI();
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  /* Hide the mobile browser toolbar on first load: scroll the
+     document through its 120px range (the deck is sticky, so it
+     doesn't move) and the browser minimizes its chrome. Retried
+     a few times over the first second in case layout/assets
+     settle late, but the moment the visitor touches anything
+     their scroll position is theirs — never fought. Skipped
+     entirely on desktop and in standalone (home-screen) launches,
+     where there is no toolbar to hide. */
+  if(!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches) return;
+  if(window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) return;
+  var touched = false;
+  ["touchstart","pointerdown","wheel","keydown"].forEach(function(ev){
+    window.addEventListener(ev, function(){ touched = true; }, { passive:true, once:true });
+  });
+  function hideToolbar(){
+    if(touched) return;
+    var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if(max > 0 && window.scrollY < max) window.scrollTo(0, max);
+  }
+  requestAnimationFrame(hideToolbar);
+  window.addEventListener("load", function(){ setTimeout(hideToolbar, 60); });
+  setTimeout(hideToolbar, 350);
+  setTimeout(hideToolbar, 900);
 })();
 </script>
 </body>
