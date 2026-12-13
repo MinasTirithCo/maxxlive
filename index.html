@@ -1,0 +1,1485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>MAXX — ML-01 Control Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --alu-hi:#eef0f1;
+    --alu:#d7d9db;
+    --alu-lo:#c2c5c7;
+    --ink:#17181a;
+    --ink-soft:#3c3f42;
+    --ink-faint:#6d7174;
+    --graphite:#26282b;
+    --orange:#ff6a00;
+    --orange-deep:#d14e00;
+    --lcd-h:64px;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  /* true black surround, overscroll included — the aluminium unit
+     floats on black like a product shot */
+  html{ overflow:hidden; background:#000; color-scheme:dark; }
+  body{
+    margin:0;
+    font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    color:var(--ink);
+    background:#000;
+    /* ONE complete module: the deck fills the viewport, the page never scrolls */
+    height:100dvh;
+    overflow:hidden;
+    display:flex;
+    /* right gutter 7px: room for the side button protruding past the panel edge */
+    padding:4px 7px max(var(--bottom-padding, 0px), 4px) 4px;
+  }
+  @media (min-width:760px){ body{ padding:12px 16px max(var(--bottom-padding, 0px), 12px); } }
+  ::selection{ background:var(--ink); color:var(--alu-hi); }
+  img{ display:block; max-width:100%; }
+  button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+  .mono{ font-family:"JetBrains Mono", ui-monospace, monospace; }
+
+  /* ============================================================
+     THE PANEL — one brushed light-aluminium plate
+  ============================================================ */
+  .panel{
+    position:relative;
+    width:100%; max-width:880px; margin:0 auto;
+    flex:1 1 auto; min-height:0;
+    display:flex; flex-direction:column;
+    /* --frame = rendered width of the machined edge band (160px slice
+       of the frame plate, scaled with the panel, capped on desktop).
+       Corner radius = the plate's own 118/160 of that band, so the
+       container clip, the sheen and the frame edge are ONE curve.
+       Panel + frame plates: the exact reference aluminium (946x2092)
+       AI-upscaled x4 (Real-ESRGAN ONNX), shipped at 2x (1892 wide)
+       with the native plate's shading and grain — no synthetic
+       grain/scratches, no aggressive sharpening (that smeared). */
+    --frame:clamp(15px, 5.64vw, 26px);
+    border-radius:calc(var(--frame) * .74);
+    /* Aluminium field at its TRUE aspect: cover = isotropic crop, never
+       stretched, whatever the module aspect — grain and scratches keep
+       their real scale and direction. The machined edge is a separate
+       9-slice frame (below) built from the plate's own corners/edges,
+       so the silhouette survives any aspect too. A whisper of vertical
+       shade keeps the top-light falloff when cover crops the field.
+       overflow stays visible so the side button can protrude.
+       No border, outline or box-shadow on the panel itself: a shadow
+       rect drew a second straight edge outside the corner curve. */
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.05)),
+      url("c0032e4cc1.webp") center / cover no-repeat,
+      #cfd2d3;
+    border:0;
+    box-shadow:none;
+    padding:11px 16px 10px;
+  }
+  @media (min-width:760px){ .panel{ padding:18px 30px 16px; } }
+  .panel > *{ flex:none; }
+  .panel > *{ position:relative; z-index:1; }
+  /* machined edge frame — 9-slice border-image from the plate's own
+     corners and edge bands (alu-frame.webp, slice 160). Corners scale
+     uniformly, edges tile at native scale (round): no anisotropic
+     stretch at any panel aspect. Sits above the aluminium field,
+     below all content. */
+  .panel::before{
+    content:""; position:absolute; inset:0; z-index:0;
+    pointer-events:none; box-sizing:border-box;
+    border:var(--frame) solid transparent;
+    border-image:url("d99dcb35db.webp") 160 round;
+  }
+
+  /* Phillips screws — corners + mid-height sides */
+  .screw{
+    position:absolute; width:19px; height:19px; border-radius:50%; z-index:3;
+    background:url("e4230ae1f7.webp") center / 100% 100% no-repeat;
+  }
+  /* little side button — exact pixels from the reference right edge:
+     top 18% of panel height, height 12.2%, protruding past the edge */
+  .side-btn{
+    position:absolute; z-index:3;
+    top:18%; right:-1.06%; width:1.9%; height:12.24%;
+    background:url("90246b1c2e.webp") center / 100% 100% no-repeat;
+    transition:transform .08s ease-out;
+  }
+  .side-btn:active{ transform:translateX(-1px); }
+  .screw.tl{ top:13px; left:13px; transform:rotate(0deg); }
+  .screw.tr{ top:13px; right:13px; transform:rotate(52deg); }
+  .screw.bl{ bottom:13px; left:13px; transform:rotate(98deg); }
+  .screw.br{ bottom:13px; right:13px; transform:rotate(164deg); }
+  .screw.ml{ top:56%; left:13px; transform:rotate(74deg); }
+  .screw.mr{ top:56%; right:13px; transform:rotate(-38deg); }
+  @media (max-width:759px){ .screw.ml,.screw.mr{ display:none; } }
+
+  /* ---------- top charcoal pill strip ---------- */
+  .topstrip{
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    background:url("7ddd4c2c68.webp") center / 100% 100% no-repeat transparent;
+    border-radius:.83% / 17.9%; padding:9px 16px;
+    box-shadow:none;
+    color:rgba(238,240,241,.5);
+    font-size:10px; letter-spacing:.22em; white-space:nowrap; overflow:hidden;
+  }
+  .topstrip .r{ color:rgba(238,240,241,.34); }
+  @media (max-width:520px){ .topstrip .r{ display:none; } .topstrip{ justify-content:center; } }
+
+  /* ---------- header row ---------- */
+  .deck-head{
+    display:flex; justify-content:space-between; align-items:baseline; gap:10px 18px; flex-wrap:wrap;
+    margin-top:8px;
+    font-size:clamp(10px, 2.7vw, 13px); letter-spacing:.14em; color:var(--ink);
+  }
+  .deck-head .l{ font-weight:700; }
+  .deck-head .r{ font-weight:500; color:var(--ink-soft); white-space:nowrap; }
+  .deck-head .r b{ font-weight:700; color:var(--ink); }
+  .dash{ border:0; border-top:2px dashed rgba(23,24,26,.4); margin:8px 0 0; height:0; }
+
+  /* ============================================================
+     RADAR VIEWPORT
+  ============================================================ */
+  /* simple vertical flow: every section is a flex:none band in document
+     order — nothing shrinks, nothing overlaps. The radar is sized from an
+     honest height budget (see .radar) so the bay below always has room. */
+  .panel > .radar-zone{
+    flex:none;
+    display:flex; flex-direction:column; align-items:center;
+    padding:4px 0 0; text-align:center;
+  }
+  .radar{
+    /* explicit square size, no aspect-ratio, no flex shrink: at 390x844
+       this is ~218px, leaving the bay ~200px+ after the fixed bands */
+    position:relative; width:min(56vw, 26dvh); height:min(56vw, 26dvh); margin:0 auto;
+    flex:none;
+    border-radius:50%;
+    background:transparent;
+    box-shadow:0 14px 30px rgba(20,22,24,.32);
+    overflow:hidden;
+  }
+  /* the scope itself is one photographic plate — bezel, tick ring, grunge
+     glass, ring grid and Earth — exactly as rendered in the mockup */
+  /* exact scope plate: disc + recess rim fill the frame edge to edge */
+  .radar-face{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .sweep{
+    position:absolute; inset:0; border-radius:50%; pointer-events:none;
+    background:conic-gradient(from 0deg, rgba(168,216,188,.34) 0deg, rgba(168,216,188,.10) 42deg, transparent 78deg);
+    opacity:0; transition:opacity .5s;
+  }
+  .radar.playing .sweep{ opacity:1; animation:sweep 4.2s linear infinite; }
+  @keyframes sweep{ from{ transform:rotate(0deg); } to{ transform:rotate(360deg); } }
+  .radar-glass{
+    position:absolute; inset:0; border-radius:50%; pointer-events:none;
+    background:radial-gradient(90% 55% at 32% 16%, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 42%, transparent 62%);
+  }
+  .target{
+    flex:none;
+    margin:6px 8px 0; font-size:clamp(10.5px, 3vw, 14px); font-weight:700;
+    letter-spacing:.18em; color:var(--ink); text-transform:uppercase;
+  }
+  .scanpill{
+    flex:none;
+    display:inline-flex; flex-wrap:wrap; justify-content:center; gap:6px 10px;
+    margin-top:6px; padding:6px 12px;
+    border:1.5px solid var(--ink); border-radius:7px;
+    font-size:clamp(9px, 2.5vw, 11.5px); letter-spacing:.16em; color:var(--ink);
+    background:rgba(255,255,255,.22);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  .scanpill .sep{ color:var(--ink-faint); }
+  .scanpill b{ font-weight:800; }
+
+  /* ============================================================
+     TRANSPORT — five chunky round mechanical buttons
+  ============================================================ */
+  .transport{
+    display:flex; justify-content:space-between; align-items:flex-start;
+    width:100%; max-width:600px; margin:8px auto 0; padding:0 2px; gap:6px;
+  }
+  .tport{ display:flex; flex-direction:column; align-items:center; gap:8px; flex:1; }
+  .tbtn{
+    /* --btn = the disc's layout size; the plate canvas is 172/152 of it
+       (transparent margin carrying the fitted shadow), so the element
+       grows by that ratio and negative margins hand the space back —
+       disc centre, label and row height land exactly where they did */
+    --btn:clamp(54px, 15.5vw, 78px);
+    width:calc(var(--btn) * 1.1316); height:calc(var(--btn) * 1.1316);
+    margin:calc(var(--btn) * -0.0658) 0;
+    border-radius:50%; display:grid; place-items:center; flex:none;
+    /* exact button plates re-extracted at each button's measured centre
+       in the reference — machined disc, concentric recess ring, glyph
+       and a shadow that hugs the disc, all baked in. No CSS box-shadow:
+       it cast a second, larger, offset circle that didn't fit. */
+    background:center / 100% 100% no-repeat;
+    box-shadow:none;
+    transition:transform .08s, filter .08s;
+  }
+  #prevBtn{ background-image:url("fb834b7b6c.webp"); }
+  #pauseBtn{ background-image:url("c771804dfe.webp"); }
+  #playBtn{ background-image:url("5d9b5b6df4.webp"); }
+  #stopBtn{ background-image:url("7dde8b5fbc.webp"); }
+  #nextBtn{ background-image:url("f802bddb2d.webp"); }
+  .tbtn:active,.tbtn.pressed{
+    transform:translateY(2px);
+    filter:brightness(.86);
+  }
+  .tbtn.play:active,.tbtn.play.pressed{
+    filter:brightness(.9);
+  }
+  .tlabel{ font-size:clamp(10px, 2.8vw, 13px); font-weight:700; letter-spacing:.24em; color:var(--ink); }
+  .tlabel.hot{ color:var(--orange-deep); }
+
+  /* ============================================================
+     TRACKLIST — readout rows + block meters
+  ============================================================ */
+  /* ============================================================
+     TRACKLIST BAY — the ONLY scrollable region in the module.
+     Recessed bay under the transport: hidden scrollbar, soft fade
+     at the bottom edge, all 19 tracks reachable inside it.
+  ============================================================ */
+  .bay{
+    /* plain flex remainder: with the fixed bands budgeted honestly the
+       bay naturally gets real space — no forced min-height */
+    flex:1 1 auto; min-height:0;
+    overflow-y:auto; overflow-x:hidden;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    margin:2px -6px 0; padding:0 6px;
+    -webkit-mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+            mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+  .bay::-webkit-scrollbar{ display:none; }
+  .tl-head{
+    margin:8px 0 2px; font-size:clamp(13px, 3.6vw, 17px); font-weight:800; letter-spacing:.16em;
+  }
+  .ep-group{ margin-top:20px; }
+  .ep-group:first-of-type{ margin-top:12px; }
+  .ep-head{
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    font-size:clamp(11px, 3vw, 14px); font-weight:700; letter-spacing:.1em;
+  }
+  .ep-thumb{
+    width:38px; height:38px; object-fit:cover; flex:none;
+    border:1px solid rgba(23,24,26,.5);
+    box-shadow:0 2px 6px rgba(20,22,24,.3), inset 0 0 0 1px rgba(255,255,255,.3);
+  }
+  .ep-head .sc{
+    margin-left:auto; color:var(--ink); text-decoration:none; font-weight:700;
+    border-bottom:2px solid var(--ink); padding-bottom:1px; white-space:nowrap;
+  }
+  .ep-head .sc:active{ opacity:.55; }
+  .ep-note{ margin:8px 0 0; font-size:10.5px; letter-spacing:.08em; color:var(--ink-soft); line-height:1.6; }
+  .tracks{ margin-top:10px; }
+  .track{
+    display:block; width:100%; text-align:left; padding:9px 8px 10px;
+    border-bottom:1px solid rgba(23,24,26,.13);
+    transition:background .2s;
+  }
+  .track:last-child{ border-bottom:0; }
+  .track:hover{ background:rgba(255,255,255,.28); }
+  .track.active{ background:rgba(23,24,26,.07); box-shadow:inset 3px 0 0 var(--ink); }
+  .tline{
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px;
+    font-size:clamp(11.5px, 3.2vw, 14.5px); letter-spacing:.06em; color:var(--ink);
+  }
+  .tline .no{ font-weight:500; color:var(--ink-soft); }
+  .tline .tt{ font-weight:800; text-transform:uppercase; }
+  .tline .tagw{ font-weight:500; color:var(--ink-soft); }
+  .tline .meter{ font-weight:500; letter-spacing:.05em; color:var(--ink-soft); }
+  .tline .dur{ font-weight:500; }
+  .tline .st{ margin-left:auto; font-weight:500; color:var(--ink-soft); white-space:nowrap; }
+  .tline .st b{ font-weight:800; color:var(--ink); }
+  @media (max-width:520px){ .tline .st{ margin-left:0; } }
+  /* block meter — printed bars; the current row's bars fill black with progress */
+  .blocks{
+    position:relative; display:block; height:15px; margin-top:6px;
+    background:repeating-linear-gradient(90deg, rgba(23,24,26,.82) 0 13px, transparent 13px 16.5px);
+  }
+  .track.active .blocks{
+    background:repeating-linear-gradient(90deg, rgba(23,24,26,.18) 0 13px, transparent 13px 16.5px);
+  }
+  .blocks i{
+    position:absolute; left:0; top:0; bottom:0; width:0%; display:block;
+    background:repeating-linear-gradient(90deg, var(--ink) 0 13px, transparent 13px 16.5px);
+  }
+
+  /* ---------- footer line (end of panel, like the mockup) ---------- */
+  .deck-foot{
+    display:flex; justify-content:space-between; align-items:baseline; gap:8px 20px; flex-wrap:wrap;
+    /* side padding keeps MODE / LOG clear of the corner screws */
+    margin-top:6px; padding:0 36px;
+    font-size:clamp(9px, 2.5vw, 11px); letter-spacing:.14em; color:var(--ink-soft);
+  }
+  .deck-foot b{ color:var(--ink); font-weight:700; }
+
+  /* ============================================================
+     LCD — black segmented readout strip, inset into the module
+     above the footer line, exactly as in the mockup
+  ============================================================ */
+  .lcd{
+    margin-top:7px;
+    background:url("d7dd488514.webp") center / 100% 100% no-repeat transparent;
+    /* radius = the plate's own alpha corners (16x20 on 1680x118);
+       no shadow rect behind it — single clean edge at both ends */
+    border-radius:.95% / 16.9%;
+    box-shadow:none;
+    overflow:hidden;
+  }
+  .lcd-in{
+    min-height:48px;
+    display:flex; align-items:stretch; color:#dfe3df;
+    font-size:clamp(10px, 2.8vw, 12.5px); letter-spacing:.12em;
+  }
+  .lcd-cell{ display:flex; align-items:center; gap:9px; padding:10px 14px; white-space:nowrap; }
+  .lcd-vol{ border-right:1px solid rgba(255,255,255,.16); }
+  .lcd-track{ flex:1; justify-content:center; min-width:0; overflow:hidden; }
+  .lcd-track .lt{ font-weight:700; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; }
+  .lcd-track .lm{ color:#9aa39b; }
+  .lcd-seq{ border-left:1px solid rgba(255,255,255,.16); }
+  .lcd-seq b{ font-weight:800; color:#fff; }
+  .lcd input[type="range"]{
+    -webkit-appearance:none; appearance:none; width:76px; height:22px; border-radius:2px;
+    background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.28)) center / 100% 4px no-repeat;
+    outline:none; cursor:pointer;
+  }
+  .lcd input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:3px;
+    background:linear-gradient(180deg, #e8eaeb, #9fa3a6); border:1px solid #000;
+    box-shadow:0 1px 3px rgba(0,0,0,.6);
+  }
+  .lcd input[type="range"]::-moz-range-thumb{
+    width:16px; height:16px; border-radius:3px;
+    background:linear-gradient(180deg, #e8eaeb, #9fa3a6); border:1px solid #000;
+  }
+  @media (max-width:520px){
+    .lcd-cell{ padding:10px 9px; gap:6px; }
+    .lcd input[type="range"]{ width:52px; }
+    .lcd-track .lm{ display:none; }
+  }
+
+  /* short viewports: squeeze the fixed deck harder so the tracklist
+     bay always keeps several visible, scrollable rows */
+  @media (max-height:820px){
+    .radar{ width:min(52vw, 24dvh); height:min(52vw, 24dvh); }
+    .topstrip{ padding:8px 14px; }
+    .deck-head{ margin-top:6px; }
+    .target{ margin-top:5px; }
+    .scanpill{ margin-top:5px; padding:5px 10px; }
+    .tbtn{ --btn:clamp(50px, 14vw, 68px); }
+    .tport{ gap:6px; }
+    .transport{ margin-top:6px; }
+    .lcd-in{ min-height:44px; }
+    .lcd-cell{ padding:8px 14px; }
+  }
+  @media (max-height:680px){
+    .radar{ width:min(46vw, 20dvh); height:min(46vw, 20dvh); }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    html{ scroll-behavior:auto; }
+    .radar.playing .sweep{ animation:none; opacity:.35; }
+  }
+
+  /* ============================================================
+     MOBILE 1:1 — spacing measured off the reference photo.
+     Panel = 945 x 984 units in the photo; every value below is
+     that measurement as % of panel W (cqw); vertical values are
+     frozen to cqw at the phone panel ratio (H/W 1.96) so extra
+     panel height goes to the tracklist bay, not the gaps, and the
+     deck scales exactly like the photo at any phone size.
+     Measured: content inset 8%W · strip inset 5.5%W, top 3.5%H,
+     h 2.5%H · header ~7.3%H · divider ~9.6%H · radar dia 68%W,
+     top 11.5%H · TARGET ~44.3%H · pill 46.3–48.9%H · buttons
+     dia 15.4%W, top 50.1%H · labels end ~59.5%H · mid screws
+     ~60.9%H · divider 2 ~62.3%H · TRACKLIST ~64.8%H · track
+     rhythm 6.45%H · LCD top ~91.7%H · footer ~96.5%H.
+     Desktop (>759px) keeps the layout above untouched.
+  ============================================================ */
+  @media (max-width:759px){
+    .panel{
+      container-type:size;
+      padding:0;
+      flex:1 1 0;
+    }
+    /* screws — photo diameter 3.4%W, corners ~1.4%H / 2.7%W centres */
+    .screw{ width:3.4cqw; height:3.4cqw; }
+    .screw.tl{ top:1.37cqw; left:1.1cqw; }
+    .screw.tr{ top:1.37cqw; right:1.1cqw; }
+    .screw.bl{ bottom:1.37cqw; left:1.1cqw; }
+    .screw.br{ bottom:1.37cqw; right:1.1cqw; }
+    .screw.ml,.screw.mr{ display:block; top:117.80cqw; }
+    .screw.ml{ left:1.1cqw; }
+    .side-btn{ top:35.28cqw; height:23.99cqw; }
+    .screw.mr{ right:1.1cqw; }
+
+    /* charcoal strip — top 3.4%H, height 2.7%H, inset 5.5%W */
+    .topstrip{
+      margin:6.66cqw 5.5cqw 0; height:5.29cqw; min-height:0;
+      padding:0 2.8cqw; font-size:2.2cqw; letter-spacing:.09em;
+      border-radius:.83% / 17.9%; align-items:center;
+    }
+    .topstrip .r{ display:block; }
+
+    /* header — ONE line like the photo: 2.18cqw fits the ML-01 line
+       of left + right readouts inside the 84cqw content width */
+    .deck-head{
+      margin:2.25cqw 8cqw 0; flex-wrap:nowrap; white-space:nowrap;
+      font-size:2.18cqw; letter-spacing:.04em; line-height:1.3; gap:1.5cqw;
+    }
+    .deck-head .l,.deck-head .r{ white-space:nowrap; }
+    .dash{ margin:2.06cqw 8cqw 0; }
+
+    /* radar — diameter 67cqw (photo 68%W), top lands at ~11.5%H */
+    .radar-zone{ padding:3.33cqw 0 0; }
+    .radar{ width:67cqw; height:67cqw; }
+
+    /* TARGET — one line, top ~44.2%H */
+    .target{
+      margin:4.02cqw 5.5cqw 0; max-width:89cqw;
+      font-size:2.7cqw; letter-spacing:.06em; line-height:1.3;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    /* scan pill — one line, 46.6–49.1%H */
+    .scanpill{
+      margin-top:1.67cqw; padding:1.22cqw 2.6cqw;
+      font-size:1.95cqw; letter-spacing:.05em; line-height:1.3;
+      flex-wrap:nowrap; white-space:nowrap; gap:1.6cqw;
+    }
+
+    /* transport — buttons 15cqw (photo 15.4%W), top ~50.2%H,
+       row inset 6.2%W, labels end ~59.4%H. width:auto is required:
+       the base rule's width:100% PLUS these side margins overflowed
+       the panel by 6.2cqw and cut the NEXT disc off at the right edge.
+       Row total now: 87.6cqw wide, 5 discs = 75cqw — all five discs
+       and labels sit inside the content inset like the photo. */
+    .transport{ width:auto; margin:1.76cqw 6.2cqw 0; padding:0; max-width:none; gap:0; }
+    .tport{ gap:1.18cqw; }
+    .tbtn{ --btn:15cqw; }
+    .tlabel{ font-size:2.8cqw; letter-spacing:.16em; line-height:1.3; }
+    .transport + .dash{ margin-top:3.53cqw; }
+
+    /* tracklist bay — fills 62%H to the LCD; header at ~64.8%H.
+       Bay budget recovered from mid-section gaps + tighter EP head
+       and row padding so ~4 full rows (title + block bar) show at
+       390x844 before scrolling; LCD/footer anchors unchanged. */
+    .bay{ margin:0 8cqw; padding:0; flex:1 1 auto; min-height:0; }
+    .tl-head{ margin:3.33cqw 0 0; font-size:3.6cqw; letter-spacing:.12em; line-height:1.3; }
+    .ep-group{ margin-top:3.53cqw; }
+    .ep-group:first-of-type{ margin-top:1.76cqw; }
+    .ep-head{ font-size:2.4cqw; letter-spacing:.05em; gap:2.8cqw; flex-wrap:nowrap; white-space:nowrap; }
+    .ep-head .sc{ margin-left:auto; }
+    .ep-thumb{ width:6.8cqw; height:6.8cqw; }
+    .ep-note{ font-size:2.35cqw; margin-top:1.96cqw; }
+    .tracks{ margin-top:1.18cqw; }
+    /* one track ≈ 9.4cqw tall at the frozen ratio */
+    .track{ padding:1.67cqw 0 1.76cqw; }
+    .tline{
+      flex-wrap:nowrap; white-space:nowrap;
+      font-size:2.3cqw; letter-spacing:.02em; gap:0 1.1cqw; line-height:1.35;
+    }
+    .tline .tt{ overflow:hidden; text-overflow:ellipsis; min-width:0; }
+    .tline .st{ margin-left:auto; }
+    .blocks{ height:2.06cqw; margin-top:1.08cqw; }
+
+    /* LCD — slim strip, top ~91.7%H, inset 5.5%W like the photo */
+    .lcd{ margin:2.35cqw 5.5cqw 0; }
+    .lcd-in{ min-height:0; height:9.02cqw; font-size:2.5cqw; letter-spacing:.08em; }
+    .lcd-cell{ padding:1.37cqw 2.6cqw; gap:1.8cqw; }
+    .lcd input[type="range"]{ width:13cqw; }
+
+    /* footer — one line each side, baseline ~96.5%H, clear of screws */
+    .deck-foot{
+      margin:1.67cqw 8cqw 2.94cqw; padding:0;
+      font-size:1.85cqw; letter-spacing:.04em; line-height:1.3;
+      flex-wrap:nowrap; white-space:nowrap; gap:2cqw;
+    }
+  }
+  /* ============================================================
+     MOTION PASS — MotionSites techniques inside the 1:1 layout.
+     Transform/opacity only; no size, position or spacing changes.
+     Easings: expo-out reveals, spring overshoot interactions.
+  ============================================================ */
+  /* travelling light sheen across the aluminium (tilt-driven) */
+  .panel-sheen{
+    position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:2;
+    background:radial-gradient(560px circle at var(--mx,50%) var(--my,30%),
+      rgba(255,255,255,.85) 0%, rgba(255,255,255,.25) 32%, transparent 58%);
+    mix-blend-mode:soft-light; opacity:0; will-change:opacity;
+  }
+  /* living scope canvas: starfield, phosphor sweep trail, audio rings */
+  #scopeFx{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .sweep{ display:none; } /* canvas sweep replaces the flat conic wedge */
+  /* the globe/scope face is STATIC — never transformed by tilt or
+     audio. Hover/tap lifts brightness only; the glass shine moves. */
+  .radar-face{ transition:filter .25s ease; }
+  .radar:hover .radar-face,.radar:active .radar-face{ filter:brightness(1.13) saturate(1.06); }
+  .radar-glass{ will-change:transform; }
+  .radar-glass{ transform:scale(1.25); } /* resting overscan; tilt only translates */
+  .radar{ touch-action:none; }
+  /* target-lock reticle brackets around the Earth */
+  .reticle{
+    position:absolute; left:50%; top:50%; width:36%; height:36%;
+    transform:translate(-50%,-50%); pointer-events:none; opacity:0; will-change:transform,opacity;
+  }
+  .reticle i{ position:absolute; width:22%; height:22%; border:2px solid rgba(168,216,188,.95);
+    filter:drop-shadow(0 0 4px rgba(120,220,170,.8)); }
+  .reticle i:nth-child(1){ left:0; top:0; border-right:0; border-bottom:0; }
+  .reticle i:nth-child(2){ right:0; top:0; border-left:0; border-bottom:0; }
+  .reticle i:nth-child(3){ left:0; bottom:0; border-right:0; border-top:0; }
+  .reticle i:nth-child(4){ right:0; bottom:0; border-left:0; border-top:0; }
+
+  /* spring transport: fast press, overshoot release */
+  .tbtn{ transition:transform .5s cubic-bezier(.34,1.9,.64,1), filter .18s ease; will-change:transform; }
+  .tbtn:active{ transform:translateY(2px) scale(.92); transition-duration:.07s; transition-timing-function:ease-out; }
+  .tbtn.pressed{ transform:none; animation:playGlow 1.6s ease-in-out infinite; }
+  /* glow follows the plate's alpha silhouette (drop-shadow), so it hugs
+     the disc instead of casting an offset box-shadow circle */
+  @keyframes playGlow{
+    0%,100%{ filter:drop-shadow(0 6px 12px rgba(209,78,0,.42)); }
+    50%{ filter:drop-shadow(0 6px 16px rgba(209,78,0,.55)) drop-shadow(0 0 18px rgba(255,106,0,.45)); }
+  }
+  .tbtn:focus-visible,.track:focus-visible{ outline:2px solid var(--orange-deep); outline-offset:3px; }
+
+  /* tactile rows + reveal-on-enter (once per row) */
+  .track{ transition:background .2s ease, transform .45s cubic-bezier(.34,1.7,.64,1), opacity .55s cubic-bezier(.16,1,.3,1); will-change:transform,opacity; }
+  .track:active{ transform:scale(.992) translateX(2px); transition-duration:.07s; }
+  .track.rv{ opacity:0; transform:translateY(14px); }
+  .track.rv.in{ opacity:1; transform:none; }
+  /* live equalizer inside the playing row's block meter */
+  .blocks .eq{ position:absolute; inset:0; display:flex; align-items:flex-end; gap:2px; opacity:0; transition:opacity .3s ease; pointer-events:none; }
+  .blocks .eq i{ position:static; flex:1 1 0; height:100%; width:auto; background:var(--ink);
+    transform:scaleY(.08); transform-origin:50% 100%; will-change:transform; }
+  .track.eq-on .blocks .eq{ opacity:1; }
+  .track.eq-on .blocks > i{ opacity:.28; }
+
+  /* sticky EP headers inside the bay — backdrop via ::before so the
+     header's flow size (and every measured spacing) is unchanged */
+  .ep-head{ position:sticky; top:-1px; z-index:5; }
+  .ep-head::before{
+    content:""; position:absolute; inset:-5px -9px; z-index:-1; opacity:0;
+    transition:opacity .25s ease;
+    background:linear-gradient(180deg, rgba(226,228,229,.96), rgba(211,213,215,.94));
+    box-shadow:0 6px 10px -6px rgba(20,22,24,.35), inset 0 -1px 0 rgba(23,24,26,.18);
+    backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px);
+  }
+  .ep-head.stuck::before{ opacity:1; }
+  .bay{ scroll-behavior:smooth; }
+
+  /* LCD scanline sweep */
+  .lcd{ position:relative; }
+  .lcd::after{
+    content:""; position:absolute; top:0; bottom:0; left:0; width:34%; pointer-events:none;
+    background:linear-gradient(90deg, transparent, rgba(190,230,205,.13) 45%, rgba(255,255,255,.20) 55%, transparent);
+    transform:translateX(-130%); animation:lcdScan 7s cubic-bezier(.4,0,.2,1) infinite;
+  }
+  @keyframes lcdScan{ 0%,72%{ transform:translateX(-130%); } 88%,100%{ transform:translateX(330%); } }
+
+  @media (prefers-reduced-motion: reduce){
+    .sweep{ display:block; }
+    .tbtn,.track{ transition:none; }
+    .tbtn.pressed{ animation:none; }
+    .lcd::after{ animation:none; opacity:0; }
+    .track.rv{ opacity:1; transform:none; }
+    .bay{ scroll-behavior:auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="panel" id="panel">
+  <div class="panel-sheen" id="panelSheen" aria-hidden="true"></div>
+  <span class="screw tl" aria-hidden="true"></span>
+  <span class="screw tr" aria-hidden="true"></span>
+  <span class="screw bl" aria-hidden="true"></span>
+  <span class="screw br" aria-hidden="true"></span>
+  <span class="screw ml" aria-hidden="true"></span>
+  <span class="screw mr" aria-hidden="true"></span>
+  <span class="side-btn" aria-hidden="true"></span>
+
+  <!-- top charcoal strip -->
+  <div class="topstrip" aria-hidden="true">
+    <span>MAXX :: ML-01 CONTROL DECK</span>
+    <span class="r">UNIT 01 · AUDIO SYS</span>
+  </div>
+
+  <!-- header row -->
+  <header class="deck-head">
+    <span class="l">ML-01 :: CONTROL DECK :: AUDIO</span>
+    <span class="r">PWR <b>28.4V</b> | SYS <b>OK</b> | <b id="clock">--:--:--Z</b></span>
+  </header>
+  <hr class="dash" />
+
+  <!-- radar viewport -->
+  <section class="radar-zone" aria-label="Radar viewport">
+    <div class="radar" id="radar">
+      <img class="radar-face" id="radarFace" src="003e2992f9.webp" alt="Radar viewport: a worn planetary scan scope with Earth at its centre" />
+      <canvas id="scopeFx" aria-hidden="true"></canvas>
+      <div class="reticle" id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="sweep" aria-hidden="true"></div>
+      <div class="radar-glass" id="radarGlass" aria-hidden="true"></div>
+    </div>
+    <p class="target" id="targetLine">TARGET: STANDBY — AWAITING INPUT</p>
+    <div class="scanpill">
+      <span>RADAR / PLANETARY SCAN</span><span class="sep">|</span>
+      <span>SIGNAL <b id="sigPct">12%</b></span><span class="sep">|</span>
+      <span>RSSI <b id="sigRssi">-71DB</b></span>
+    </div>
+  </section>
+
+  <!-- transport -->
+  <section class="transport" aria-label="Transport controls">
+    <div class="tport">
+      <button class="tbtn" id="prevBtn" type="button" aria-label="Previous track">
+      </button>
+      <span class="tlabel">PREV</span>
+    </div>
+    <div class="tport">
+      <button class="tbtn" id="pauseBtn" type="button" aria-label="Pause">
+      </button>
+      <span class="tlabel">PAUSE</span>
+    </div>
+    <div class="tport">
+      <button class="tbtn play" id="playBtn" type="button" aria-label="Play">
+      </button>
+      <span class="tlabel hot">PLAY</span>
+    </div>
+    <div class="tport">
+      <button class="tbtn" id="stopBtn" type="button" aria-label="Stop">
+      </button>
+      <span class="tlabel">STOP</span>
+    </div>
+    <div class="tport">
+      <button class="tbtn" id="nextBtn" type="button" aria-label="Next track">
+      </button>
+      <span class="tlabel">NEXT</span>
+    </div>
+  </section>
+
+  <hr class="dash" />
+
+  <!-- tracklist bay — the only scrollable region in the module -->
+  <div class="bay" id="bay">
+  <h2 class="tl-head">&gt; TRACKLIST :: SYS.AUDIO</h2>
+
+  <section class="ep-group" aria-label="EP 01 — Maxx">
+    <div class="ep-head">
+      <img class="ep-thumb" src="023c5dfab2.jpg" alt="Maxx EP cover: hooded figures in black and white gathered on a staircase rising toward white light" />
+      <span>&gt; EP.01 :: MAXX (2023) — 6 TRACKS</span>
+      <a class="sc" href="https://soundcloud.com/maxxlive/sets/maxx" target="_blank" rel="noopener">↗ SOUNDCLOUD</a>
+    </div>
+    <div class="tracks">
+      <button class="track" type="button" data-title="NLM" data-ep="MAXX" data-dur="143" data-src="4f7a1a5c5a.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
+        <span class="tline"><span class="no">01.</span><span class="tt">NLM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:23</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Legit" data-ep="MAXX" data-dur="117" data-src="0d5f98ad6f.mp3" data-root="49.00" data-bpm="132" data-wave="square">
+        <span class="tline"><span class="no">02.</span><span class="tt">Legit</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:57</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Stick It Baby" data-ep="MAXX" data-dur="114" data-src="808bfd6d71.mp3" data-root="65.41" data-bpm="148" data-wave="sawtooth">
+        <span class="tline"><span class="no">03.</span><span class="tt">Stick It Baby</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:54</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="FYH" data-ep="MAXX" data-dur="119" data-src="70e111618b.mp3" data-root="58.27" data-bpm="126" data-wave="triangle">
+        <span class="tline"><span class="no">04.</span><span class="tt">FYH</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:59</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="See You Later" data-ep="MAXX" data-dur="103" data-src="98f24e8f59.mp3" data-root="43.65" data-bpm="118" data-wave="sawtooth">
+        <span class="tline"><span class="no">05.</span><span class="tt">See You Later</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">1:43</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Get Like Me" data-ep="MAXX" data-dur="126" data-src="694ec9d51c.mp3" data-root="61.74" data-bpm="152" data-wave="square">
+        <span class="tline"><span class="no">06.</span><span class="tt">Get Like Me</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:06</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+    </div>
+  </section>
+
+  <section class="ep-group" aria-label="EP 02 — Rated M">
+    <div class="ep-head">
+      <img class="ep-thumb" src="6056cfbdae.jpg" alt="Rated M EP cover: a grooved silver slab standing against a pink background" />
+      <span>&gt; EP.02 :: RATED M — 8 TRACKS</span>
+      <a class="sc" href="https://soundcloud.com/maxxlive" target="_blank" rel="noopener">↗ SOUNDCLOUD</a>
+    </div>
+    <p class="ep-note">PRIVATE SET ON SOUNDCLOUD — LINK GOES TO THE MAXX LIVE PROFILE. SIX TRACKS ARE SKETCH PREVIEWS UNTIL RELEASE.</p>
+    <div class="tracks">
+      <button class="track" type="button" data-title="Oh Oh" data-ep="RATED M" data-dur="166" data-root="55.00" data-bpm="138" data-wave="square">
+        <span class="tline"><span class="no">01.</span><span class="tt">Oh Oh</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:46</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="What Im On" data-ep="RATED M" data-dur="121" data-src="6c4921c0ad.mp3" data-root="49.00" data-bpm="128" data-wave="sawtooth">
+        <span class="tline"><span class="no">02.</span><span class="tt">What Im On</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:01</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Once Again" data-ep="RATED M" data-dur="132" data-src="ad4965ade1.mp3" data-root="65.41" data-bpm="120" data-wave="triangle">
+        <span class="tline"><span class="no">03.</span><span class="tt">Once Again</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:12</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Geekin On My Own" data-ep="RATED M" data-dur="172" data-root="58.27" data-bpm="144" data-wave="square">
+        <span class="tline"><span class="no">04.</span><span class="tt">Geekin On My Own</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:52</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="South Side" data-ep="RATED M" data-dur="168" data-root="43.65" data-bpm="134" data-wave="sawtooth">
+        <span class="tline"><span class="no">05.</span><span class="tt">South Side</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:48</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Private Club" data-ep="RATED M" data-dur="178" data-root="61.74" data-bpm="124" data-wave="triangle">
+        <span class="tline"><span class="no">06.</span><span class="tt">Private Club</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">2:58</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Cold" data-ep="RATED M" data-dur="180" data-root="55.00" data-bpm="116" data-wave="sawtooth">
+        <span class="tline"><span class="no">07.</span><span class="tt">Cold</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">3:00</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Cold Pt.2" data-ep="RATED M" data-dur="186" data-root="49.00" data-bpm="122" data-wave="square">
+        <span class="tline"><span class="no">08.</span><span class="tt">Cold Pt.2</span><span class="tagw">— SKETCH</span><span class="meter">[■·········]</span><span class="dur">3:06</span><span class="st">STATUS: <b>SKETCH</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+    </div>
+  </section>
+
+  <section class="ep-group" aria-label="EP 03 — M">
+    <div class="ep-head">
+      <img class="ep-thumb" src="0428b750d7.jpg" alt="M EP cover: a lone silhouetted figure in black and white facing a white glow, ghostly figures behind" />
+      <span>&gt; EP.03 :: M (2024) — 5 TRACKS</span>
+      <a class="sc" href="https://soundcloud.com/maxxlive/sets/m-1" target="_blank" rel="noopener">↗ SOUNDCLOUD</a>
+    </div>
+    <div class="tracks">
+      <button class="track" type="button" data-title="Novocane // Ok" data-ep="M" data-dur="176" data-src="bdb1ac8afd.mp3" data-root="65.41" data-bpm="136" data-wave="sawtooth">
+        <span class="tline"><span class="no">01.</span><span class="tt">Novocane // Ok</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:56</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Woke Up" data-ep="M" data-dur="154" data-src="2d72c84a01.mp3" data-root="58.27" data-bpm="146" data-wave="square">
+        <span class="tline"><span class="no">02.</span><span class="tt">Woke Up</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:34</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="444 AM" data-ep="M" data-dur="146" data-src="44cbf832d6.mp3" data-root="43.65" data-bpm="112" data-wave="triangle">
+        <span class="tline"><span class="no">03.</span><span class="tt">444 AM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:26</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="Souls" data-ep="M" data-dur="142" data-src="c10bcf092f.mp3" data-root="55.00" data-bpm="108" data-wave="sine">
+        <span class="tline"><span class="no">04.</span><span class="tt">Souls</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:22</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+      <button class="track" type="button" data-title="What You Wanna Do?" data-ep="M" data-dur="142" data-src="77bfbd1495.mp3" data-root="61.74" data-bpm="130" data-wave="sawtooth">
+        <span class="tline"><span class="no">05.</span><span class="tt">What You Wanna Do?</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">2:22</span><span class="st">STATUS: <b>OK</b></span></span>
+        <span class="blocks" aria-hidden="true"><i></i></span>
+      </button>
+    </div>
+  </section>
+
+  </div><!-- /bay -->
+
+  <!-- LCD readout — inset strip at the bottom of the module -->
+  <div class="lcd" role="region" aria-label="Player readout">
+    <div class="lcd-in">
+      <div class="lcd-cell lcd-vol">
+        <span>VOL</span>
+        <input type="range" id="vol" min="0" max="100" step="1" value="62" aria-label="Volume" />
+        <span id="volPct">62%</span>
+      </div>
+      <div class="lcd-cell lcd-track">
+        <span class="lt" id="lcdTitle">STANDBY</span>
+        <span class="lm" id="lcdTime">0:00 / 2:23</span>
+      </div>
+      <div class="lcd-cell lcd-seq"><span>SEQ:</span><b id="lcdSeq">STOP</b></div>
+    </div>
+  </div>
+
+  <footer class="deck-foot">
+    <span>MODE: <b>PLAY</b> | SAMPLE <b>48KHZ</b> | NO CLIP | SAFE</span>
+    <span>LOG: <b id="logCount">0001</b> — <b id="logMsg">PLAYBACK READY</b></span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s, c){ return (c||document).querySelector(s); };
+  var $$ = function(s, c){ return Array.prototype.slice.call((c||document).querySelectorAll(s)); };
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- live UTC clock ---------- */
+  var clockEl = $("#clock");
+  function tickClock(){
+    var d = new Date();
+    function p(n){ return ("0" + n).slice(-2); }
+    clockEl.textContent = p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + "Z";
+  }
+  tickClock(); setInterval(tickClock, 1000);
+
+  /* ---------- event log ---------- */
+  var logN = 1, logTimer = null;
+  function log(msg){
+    logN++;
+    $("#logCount").textContent = ("000" + logN).slice(-4);
+    var el = $("#logMsg");
+    if(reduced || msg.indexOf("VOL ") === 0){ el.textContent = msg; return; }
+    /* LOG line types in, hardware-terminal style */
+    if(logTimer) clearInterval(logTimer);
+    var i = 0; el.textContent = "";
+    logTimer = setInterval(function(){
+      i++; el.textContent = msg.slice(0, i);
+      if(i >= msg.length){ clearInterval(logTimer); logTimer = null; }
+    }, 14);
+  }
+
+  /* ================================================================
+     PLAYER — real <audio> files for the released tracks,
+     WebAudio synth-sketch engine for the six private Rated M tracks
+  ================================================================ */
+  var rows = $$(".track");
+  var tracks = rows.map(function(r){
+    return {
+      el:r,
+      title:r.getAttribute("data-title"),
+      ep:r.getAttribute("data-ep"),
+      dur:parseInt(r.getAttribute("data-dur"),10) || 200,
+      src:r.getAttribute("data-src") || null,
+      root:parseFloat(r.getAttribute("data-root")) || 55,
+      bpm:parseInt(r.getAttribute("data-bpm"),10) || 120,
+      wave:r.getAttribute("data-wave") || "sawtooth",
+      seed: Math.abs((r.getAttribute("data-title").length * 7919) % 997),
+      meterEl: $(".meter", r),
+      statusEl: $(".st b", r),
+      fillEl: $(".blocks i", r),
+      blocksEl: $(".blocks", r),
+      baseStatus: r.getAttribute("data-src") ? "OK" : "SKETCH"
+    };
+  });
+  var cur = 0, playing = false, started = false, elapsed = 0, lastTs = null;
+  var vol = 62;
+
+  /* static bracket-meter fills for idle rows (seeded, like the mockup's readouts) */
+  function meterStr(frac){
+    var n = Math.max(0, Math.min(10, Math.round(frac * 10)));
+    var s = "[";
+    for(var i=0;i<10;i++) s += (i < n ? "■" : "·");
+    return s + "]";
+  }
+  tracks.forEach(function(tr){
+    var s = tr.seed;
+    s = (s * 16807) % 2147483647;
+    tr.meterEl.textContent = meterStr(0.15 + ((s % 1000) / 1000) * 0.55);
+  });
+
+  /* ---------- real-audio element ---------- */
+  var audioEl = new Audio();
+  audioEl.preload = "metadata";
+  audioEl.volume = vol / 100;
+  var loadedSrc = null;
+  function isReal(tr){ return !!(tr && tr.src); }
+  function stopSynth(){
+    if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+    if(AC){ stopPad(); if(AC.state === "running") AC.suspend(); }
+  }
+  function stopReal(){ try{ audioEl.pause(); }catch(e){} }
+  audioEl.addEventListener("loadedmetadata", function(){
+    var tr = tracks[cur];
+    if(isReal(tr) && isFinite(audioEl.duration) && audioEl.duration > 0){
+      tr.dur = Math.round(audioEl.duration);
+      updateProgress();
+    }
+  });
+  audioEl.addEventListener("timeupdate", function(){
+    if(isReal(tracks[cur]) && playing){ elapsed = audioEl.currentTime; updateProgress(); }
+  });
+  audioEl.addEventListener("ended", function(){
+    if(isReal(tracks[cur])){ log("TRACK END — AUTO ADVANCE"); loadTrack(cur + 1, true); }
+  });
+
+  /* ---------- synth-sketch engine (the six unreleased Rated M tracks) ---------- */
+  var AC = null, master = null, schedTimer = null, nextNoteTime = 0, step = 0, padNodes = [];
+  var analyser = null, freqData = null, mediaSrc = null;
+  var SCALE = [0,0,3,5,7,10,12,15,12,10,7,5,3,0,-2,0];
+  /* one context for both engines: synth master and the real <audio>
+     element both feed the analyser that drives the scope + EQ */
+  function ensureCtx(){
+    if(!AC){
+      try{
+        AC = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = AC.createAnalyser();
+        analyser.fftSize = 256; analyser.smoothingTimeConstant = .78;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+        var comp = AC.createDynamicsCompressor();
+        comp.threshold.value = -18; comp.ratio.value = 6;
+        analyser.connect(comp); comp.connect(AC.destination);
+      }catch(e){ AC = null; analyser = null; return false; }
+    }
+    if(!master){
+      master = AC.createGain(); master.gain.value = (vol / 100) * 0.8;
+      master.connect(analyser);
+    }
+    return true;
+  }
+  function hookRealAudio(){
+    if(!ensureCtx()) return;
+    if(AC.state === "suspended") AC.resume();
+    if(!mediaSrc){
+      try{ mediaSrc = AC.createMediaElementSource(audioEl); mediaSrc.connect(analyser); }
+      catch(e){ mediaSrc = null; }
+    }
+  }
+  function freq(root, semis){ return root * Math.pow(2, semis/12); }
+  function scheduleStep(t, s, tr){
+    var spb = 60 / tr.bpm / 2;
+    if(s % 4 === 0){
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = "sine"; o.frequency.value = tr.root;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(.5, t + .012);
+      g.gain.exponentialRampToValueAtTime(.001, t + spb * 3.6);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + spb * 4);
+    }
+    var semi = SCALE[s % SCALE.length];
+    var o2 = AC.createOscillator(), g2 = AC.createGain(), f = AC.createBiquadFilter();
+    o2.type = tr.wave; o2.frequency.value = freq(tr.root * 2, semi);
+    f.type = "lowpass"; f.frequency.value = 900 + ((s * 137) % 1400); f.Q.value = 6;
+    g2.gain.setValueAtTime(0, t);
+    g2.gain.linearRampToValueAtTime(.11, t + .01);
+    g2.gain.exponentialRampToValueAtTime(.001, t + spb * .95);
+    o2.connect(f); f.connect(g2); g2.connect(master);
+    o2.start(t); o2.stop(t + spb);
+    if(s % 2 === 1){
+      var len = AC.sampleRate * .03, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+      for(var i=0;i<len;i++) d[i] = (Math.random()*2-1) * (1 - i/len);
+      var src = AC.createBufferSource(); src.buffer = buf;
+      var hf = AC.createBiquadFilter(); hf.type = "highpass"; hf.frequency.value = 7000;
+      var hg = AC.createGain(); hg.gain.value = .05;
+      src.connect(hf); hf.connect(hg); hg.connect(master); src.start(t);
+    }
+  }
+  function startPad(tr){
+    stopPad();
+    [0,3,7].forEach(function(semi){
+      var o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
+      o.type = "sawtooth"; o.frequency.value = freq(tr.root * 2, semi);
+      o.detune.value = (semi - 3) * 4;
+      f.type = "lowpass"; f.frequency.value = 420;
+      g.gain.value = 0;
+      g.gain.linearRampToValueAtTime(.028, AC.currentTime + 1.6);
+      o.connect(f); f.connect(g); g.connect(master); o.start();
+      padNodes.push({ o:o, g:g });
+    });
+  }
+  function stopPad(){
+    if(!AC) { padNodes = []; return; }
+    padNodes.forEach(function(n){
+      try{
+        n.g.gain.cancelScheduledValues(AC.currentTime);
+        n.g.gain.setValueAtTime(n.g.gain.value, AC.currentTime);
+        n.g.gain.linearRampToValueAtTime(0, AC.currentTime + .25);
+        n.o.stop(AC.currentTime + .3);
+      }catch(e){}
+    });
+    padNodes = [];
+  }
+  function startEngine(){
+    if(!ensureCtx()) return false;
+    if(AC.state === "suspended") AC.resume();
+    if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+    stopPad();
+    var tr = tracks[cur];
+    step = 0; nextNoteTime = AC.currentTime + .06;
+    startPad(tr);
+    schedTimer = setInterval(function(){
+      var spb = 60 / tr.bpm / 2;
+      while(nextNoteTime < AC.currentTime + .18){
+        scheduleStep(nextNoteTime, step, tr);
+        nextNoteTime += spb; step++;
+      }
+    }, 42);
+    return true;
+  }
+
+  /* ---------- readouts ---------- */
+  function fmt(s){ s = Math.max(0, Math.floor(s)); return Math.floor(s/60) + ":" + ("0" + (s%60)).slice(-2); }
+  var radar = $("#radar"), targetEl = $("#targetLine");
+  function syncUI(){
+    var tr = tracks[cur];
+    var newTarget = !started ? "TARGET: STANDBY — AWAITING INPUT"
+      : "TARGET: " + tr.title.toUpperCase() + " — " + tr.ep + " — ORBIT LOCK";
+    if(targetEl._final !== newTarget){
+      var firstSet = targetEl._final === undefined;
+      targetEl._final = newTarget;
+      if(!firstSet && started && !reduced){ scrambleTo(targetEl, newTarget, 540); reticleLock(); }
+      else targetEl.textContent = newTarget;
+    }
+    var lcdEl = $("#lcdTitle");
+    var newLcd = !started ? "STANDBY" : tr.title + " — " + tr.ep;
+    if(lcdEl._final !== newLcd){
+      lcdEl._final = newLcd; lcdEl.textContent = newLcd;
+      if(!reduced && lcdEl.animate) lcdEl.animate(
+        [{ opacity:0, transform:"translateY(5px)" }, { opacity:1, transform:"none" }],
+        { duration:380, easing:"cubic-bezier(.16,1,.3,1)" });
+    }
+    $("#lcdSeq").textContent = playing ? "PLAY" : (started && elapsed > 0 ? "PAUSE" : "STOP");
+    /* SIGNAL / RSSI roll to their values in the motion loop */
+    sigTarget = playing ? 94 : (started ? 47 : 12);
+    rssiTarget = playing ? -42 : (started ? -58 : -71);
+    if(reduced){ sigShown = sigTarget; rssiShown = rssiTarget;
+      $("#sigPct").textContent = sigTarget + "%"; $("#sigRssi").textContent = rssiTarget + "DB"; }
+    radar.classList.toggle("playing", playing && !reduced);
+    $("#playBtn").classList.toggle("pressed", playing);
+    $("#playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
+    tracks.forEach(function(t, i){
+      t.el.classList.toggle("active", i === cur && started);
+      t.el.classList.toggle("eq-on", i === cur && started && playing && !reduced);
+      if(i === cur && started) t.statusEl.textContent = playing ? "PLAYING" : "PAUSED";
+      else t.statusEl.textContent = t.baseStatus;
+    });
+    updateProgress();
+  }
+  function updateProgress(){
+    var tr = tracks[cur], p = tr.dur ? Math.min(1, elapsed / tr.dur) : 0;
+    if(started){
+      tr.fillEl.style.width = (p * 100) + "%";
+      tr.meterEl.textContent = meterStr(p);
+    }
+    $("#lcdTime").textContent = fmt(elapsed) + " / " + fmt(tr.dur);
+  }
+
+  /* ---------- transport ---------- */
+  function play(){
+    var tr = tracks[cur];
+    started = true;
+    if(isReal(tr)){
+      stopSynth();
+      hookRealAudio();
+      if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; audioEl.load(); }
+      var pr = audioEl.play();
+      if(pr && pr.catch) pr.catch(function(){});
+    } else {
+      stopReal();
+      if(!startEngine()){ /* audio unavailable: still run the visual transport */ }
+    }
+    playing = true;
+    log("PLAYING " + tr.title.toUpperCase());
+    syncUI();
+  }
+  function pause(silent){
+    if(!playing) return;
+    playing = false;
+    stopReal();
+    if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+    if(AC){ stopPad(); AC.suspend(); }
+    if(!silent) log("PAUSED " + tracks[cur].title.toUpperCase());
+    syncUI();
+  }
+  function stopAll(){
+    pause(true);
+    elapsed = 0; lastTs = null;
+    if(isReal(tracks[cur])){ try{ audioEl.currentTime = 0; }catch(e){} }
+    log("STOP — " + tracks[cur].title.toUpperCase());
+    syncUI();
+  }
+  function loadTrack(i, autoplay){
+    cur = (i + tracks.length) % tracks.length;
+    elapsed = 0; lastTs = null;
+    var wasPlaying = playing;
+    stopReal();
+    if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
+    if(AC) stopPad();
+    playing = false;
+    tracks.forEach(function(t){ t.fillEl.style.width = "0%"; });
+    if(isReal(tracks[cur])){ audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src; audioEl.load(); }
+    started = true;
+    log("LOADED " + tracks[cur].title.toUpperCase() + " — " + tracks[cur].ep);
+    syncUI();
+    if(autoplay || wasPlaying) play();
+  }
+  $("#playBtn").addEventListener("click", function(){ playing ? pause() : play(); });
+  $("#pauseBtn").addEventListener("click", function(){ pause(); });
+  $("#stopBtn").addEventListener("click", function(){ stopAll(); });
+  $("#nextBtn").addEventListener("click", function(){ loadTrack(cur + 1, playing); });
+  $("#prevBtn").addEventListener("click", function(){
+    if(elapsed > 3){ elapsed = 0; if(isReal(tracks[cur])){ try{ audioEl.currentTime = 0; }catch(e){} } log("RESTART " + tracks[cur].title.toUpperCase()); updateProgress(); }
+    else loadTrack(cur - 1, playing);
+  });
+  tracks.forEach(function(tr, i){
+    tr.el.addEventListener("click", function(e){
+      /* clicking the current row's block meter seeks inside the track */
+      if(i === cur && started && tr.blocksEl.contains(e.target)){
+        var rect = tr.blocksEl.getBoundingClientRect();
+        var p = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        elapsed = p * tr.dur;
+        if(isReal(tr)){ try{ audioEl.currentTime = elapsed; }catch(err){} }
+        log("SEEK " + Math.round(p * 100) + "% — " + tr.title.toUpperCase());
+        updateProgress();
+        return;
+      }
+      if(i === cur){ playing ? pause() : play(); }
+      else loadTrack(i, true);
+    });
+  });
+
+  /* progress clock (synth tracks run on this clock; real files own theirs) */
+  function tick(ts){
+    if(playing && !isReal(tracks[cur])){
+      if(lastTs == null) lastTs = ts;
+      var dt = (ts - lastTs) / 1000; lastTs = ts;
+      elapsed += dt;
+      if(elapsed >= tracks[cur].dur){ log("TRACK END — AUTO ADVANCE"); loadTrack(cur + 1, true); }
+      else updateProgress();
+    } else lastTs = null;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  /* ---------- volume ---------- */
+  var volEl = $("#vol");
+  volEl.addEventListener("input", function(){
+    vol = parseInt(volEl.value, 10) || 0;
+    audioEl.volume = vol / 100;
+    if(master) master.gain.value = (vol / 100) * 0.8;
+    $("#volPct").textContent = vol + "%";
+    log("VOL " + vol + "%");
+  });
+
+  document.addEventListener("keydown", function(e){
+    if(e.key === " " && document.activeElement === document.body){ e.preventDefault(); playing ? pause() : play(); }
+  });
+
+  /* ================================================================
+     MOTION PASS — boot choreography, living scope, parallax tilt,
+     target lock, spring transport, bay reveals, LCD life.
+     One rAF loop; transform/opacity only; layout never touched.
+  ================================================================ */
+  var sigTarget = 12, sigShown = 12, rssiTarget = -71, rssiShown = -71;
+  var level = 0, bassLevel = 0, lastRipple = 0, silentFrames = 0, usePseudo = false;
+  var EXPO = "cubic-bezier(.16,1,.3,1)", SPRING = "cubic-bezier(.34,1.9,.64,1)";
+
+  /* --- character scramble -> resolve (header, TARGET) --- */
+  var SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/<>::";
+  function scrambleTo(el, finalText, dur){
+    if(el._scr) cancelAnimationFrame(el._scr);
+    var t0 = performance.now();
+    function frame(now){
+      var p = Math.min(1, (now - t0) / dur), out = "";
+      var resolved = Math.floor(p * finalText.length);
+      for(var i = 0; i < finalText.length; i++){
+        var ch = finalText[i];
+        if(i < resolved || ch === " " || ch === "—" || ch === ":") out += ch;
+        else out += SCRAMBLE_CHARS[(Math.random() * SCRAMBLE_CHARS.length) | 0];
+      }
+      el.textContent = out;
+      if(p < 1) el._scr = requestAnimationFrame(frame);
+      else { el.textContent = finalText; el._scr = null; }
+    }
+    el._scr = requestAnimationFrame(frame);
+  }
+
+  /* --- target-lock reticle --- */
+  var reticle = $("#reticle");
+  function reticleLock(){
+    if(reduced || !reticle.animate) return;
+    reticle.animate([
+      { opacity:0, transform:"translate(-50%,-50%) scale(1.45) rotate(6deg)" },
+      { opacity:1, transform:"translate(-50%,-50%) scale(1) rotate(0deg)", offset:.38 },
+      { opacity:1, transform:"translate(-50%,-50%) scale(1) rotate(0deg)", offset:.72 },
+      { opacity:0, transform:"translate(-50%,-50%) scale(.96) rotate(0deg)" }
+    ], { duration:1150, easing:EXPO });
+  }
+
+  /* --- live EQ bars inside each row's block meter --- */
+  tracks.forEach(function(tr){
+    var eq = document.createElement("span"); eq.className = "eq"; eq.setAttribute("aria-hidden","true");
+    tr.eqBars = [];
+    for(var i = 0; i < 26; i++){ var b = document.createElement("i"); eq.appendChild(b); tr.eqBars.push(b); }
+    tr.blocksEl.appendChild(eq);
+  });
+
+  /* --- living scope canvas --- */
+  var scope = $("#scopeFx"), sctx = scope.getContext("2d");
+  var scopeW = 0, scopeH = 0, sweepA = -Math.PI / 2, ripples = [];
+  var particles = [];
+  for(var pi = 0; pi < 80; pi++) particles.push({
+    a: Math.random() * Math.PI * 2, r: Math.sqrt(Math.random()) * .96,
+    s: .6 + Math.random() * 1.5, tw: Math.random() * Math.PI * 2,
+    drift: .004 + Math.random() * .014
+  });
+  function sizeScope(){
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var rect = radar.getBoundingClientRect();
+    scopeW = Math.max(2, Math.round(rect.width * dpr));
+    scopeH = Math.max(2, Math.round(rect.height * dpr));
+    if(scope.width !== scopeW || scope.height !== scopeH){ scope.width = scopeW; scope.height = scopeH; }
+    if(reduced) drawScope(0, 0);
+  }
+  if(window.ResizeObserver) new ResizeObserver(sizeScope).observe(radar);
+  window.addEventListener("resize", sizeScope);
+
+  /* --- parallax tilt (spring-damped) --- */
+  var tilt = { x:0, y:0, vx:0, vy:0, tx:0, ty:0 };
+  var panel = $("#panel"), sheen = $("#panelSheen"),
+      radarGlass = $("#radarGlass");
+  function clamp1(v){ return Math.max(-1, Math.min(1, v)); }
+  if(!reduced){
+    panel.addEventListener("pointermove", function(e){
+      if(e.pointerType === "touch") return;
+      var r = panel.getBoundingClientRect();
+      tilt.tx = clamp1(((e.clientX - r.left) / r.width - .5) * 2);
+      tilt.ty = clamp1(((e.clientY - r.top) / r.height - .5) * 2);
+    });
+    panel.addEventListener("pointerleave", function(){ tilt.tx = 0; tilt.ty = 0; });
+    var radarDrag = false;
+    radar.addEventListener("pointerdown", function(e){
+      if(e.pointerType !== "touch") return;
+      radarDrag = true; try{ radar.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    radar.addEventListener("pointermove", function(e){
+      if(!radarDrag || e.pointerType !== "touch") return;
+      var r = radar.getBoundingClientRect();
+      tilt.tx = clamp1(((e.clientX - r.left) / r.width - .5) * 2.4);
+      tilt.ty = clamp1(((e.clientY - r.top) / r.height - .5) * 2.4);
+    });
+    ["pointerup","pointercancel"].forEach(function(ev){
+      radar.addEventListener(ev, function(){ radarDrag = false; tilt.tx = 0; tilt.ty = 0; });
+    });
+  }
+  function applyTilt(){
+    /* globe stays pixel-static: only the glass shine and the panel
+       sheen travel with tilt (reticle stays locked on the Earth) */
+    radarGlass.style.transform = "translate3d(" + (-tilt.x * 10).toFixed(2) + "px," + (-tilt.y * 8).toFixed(2) + "px,0) scale(1.25)";
+    var mag = Math.min(1, Math.sqrt(tilt.x * tilt.x + tilt.y * tilt.y));
+    sheen.style.setProperty("--mx", (50 + tilt.x * 36) + "%");
+    sheen.style.setProperty("--my", (32 + tilt.y * 30) + "%");
+    sheen.style.opacity = (mag * .85).toFixed(3);
+  }
+
+  function drawScope(now, dt){
+    if(!scopeW) return;
+    var W = scopeW, H = scopeH, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2;
+    sctx.clearRect(0, 0, W, H);
+    sctx.save();
+    sctx.beginPath(); sctx.arc(cx, cy, R, 0, Math.PI * 2); sctx.clip();
+
+    /* Earth glow — fixed centre, fixed size, fixed strength: the
+       globe never pulses, scales or drifts with the audio */
+    var glow = sctx.createRadialGradient(cx, cy, 0, cx, cy, R * .40);
+    glow.addColorStop(0, "rgba(140,205,255,.16)");
+    glow.addColorStop(.55, "rgba(110,220,180,.07)");
+    glow.addColorStop(1, "rgba(110,220,180,0)");
+    sctx.fillStyle = glow;
+    sctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+    /* particle starfield — slow drift, mid parallax layer */
+    var px = tilt.x * R * .025, py = tilt.y * R * .02;
+    for(var i = 0; i < particles.length; i++){
+      var p = particles[i];
+      if(!reduced) p.a += dt * p.drift * (1 + level * 2.2);
+      var tw = .35 + .65 * (0.5 + 0.5 * Math.sin(now * .0011 + p.tw));
+      sctx.fillStyle = "rgba(190,232,205," + (tw * (.22 + level * .5)).toFixed(3) + ")";
+      sctx.beginPath();
+      sctx.arc(cx + px + Math.cos(p.a) * p.r * R, cy + py + Math.sin(p.a) * p.r * R,
+               p.s * (W / 300) * (1 + level * .7), 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    /* audio-reactive rings */
+    var ringBase = [.30, .46, .62, .78];
+    for(var ri = 0; ri < ringBase.length; ri++){
+      var rr = R * ringBase[ri] * (1 + level * .045 * (ri + 1) / 2);
+      sctx.strokeStyle = "rgba(150,225,185," + (.045 + level * .30 * (1 - ri / 6)).toFixed(3) + ")";
+      sctx.lineWidth = Math.max(1, R * .006);
+      sctx.beginPath(); sctx.arc(cx, cy, rr, 0, Math.PI * 2); sctx.stroke();
+    }
+    /* beat ripples expanding from the Earth */
+    for(var qi = ripples.length - 1; qi >= 0; qi--){
+      var q = ripples[qi]; q.r += dt * R * .85; q.a -= dt * .85;
+      if(q.a <= 0 || q.r > R * .98){ ripples.splice(qi, 1); continue; }
+      sctx.strokeStyle = "rgba(170,240,200," + (q.a * .55).toFixed(3) + ")";
+      sctx.lineWidth = Math.max(1, R * .009);
+      sctx.beginPath(); sctx.arc(cx, cy, q.r, 0, Math.PI * 2); sctx.stroke();
+    }
+
+    /* phosphor sweep with trail — brightens with the music */
+    var bootBoost = (now < bootSweepEnd) ? .30 : 0;
+    var sweepAlpha = playing ? .14 + level * .42 : .05 + bootBoost;
+    var trail = 44, span = 1.25;
+    for(var si = 0; si < trail; si++){
+      var a0 = sweepA - span * (si / trail), a1 = sweepA - span * ((si + 1) / trail);
+      var fade = Math.pow(1 - si / trail, 2);
+      sctx.fillStyle = "rgba(150,228,190," + (sweepAlpha * fade).toFixed(3) + ")";
+      sctx.beginPath(); sctx.moveTo(cx, cy);
+      sctx.arc(cx, cy, R * .985, a1, a0); sctx.closePath(); sctx.fill();
+    }
+    sctx.strokeStyle = "rgba(200,250,220," + Math.min(1, sweepAlpha * 2.4).toFixed(3) + ")";
+    sctx.lineWidth = Math.max(1, R * .007);
+    sctx.beginPath(); sctx.moveTo(cx, cy);
+    sctx.lineTo(cx + Math.cos(sweepA) * R * .985, cy + Math.sin(sweepA) * R * .985); sctx.stroke();
+
+    sctx.restore();
+  }
+
+  /* --- bay reveals: rows rise in as they enter, once each.
+         First batch is delayed into the boot choreography. --- */
+  var bay = $("#bay");
+  /* Only rows visible at load pre-hide (boot stagger). Rows below the
+     bay fold stay fully opaque and rise via WAAPI when scrolled in —
+     no track is ever invisible or unreachable. */
+  function revealRow(r, delay){
+    if(r.classList.contains("rv")){
+      r.style.transitionDelay = delay + "ms";
+      r.classList.add("in");
+      setTimeout(function(){ r.style.transitionDelay = ""; }, 1600);
+    } else if(r.animate){
+      r.animate([{ opacity:0, transform:"translateY(14px)" }, { opacity:1, transform:"none" }],
+        { duration:550, delay:delay, easing:EXPO, fill:"backwards" });
+    }
+  }
+  if(!reduced && window.IntersectionObserver){
+    var firstBatch = true;
+    var bayRect0 = bay.getBoundingClientRect();
+    rows.forEach(function(r){
+      var rr = r.getBoundingClientRect();
+      if(rr.bottom > bayRect0.top && rr.top < bayRect0.bottom) r.classList.add("rv");
+    });
+    var io = new IntersectionObserver(function(entries){
+      var vis = entries.filter(function(en){ return en.isIntersecting; });
+      vis.forEach(function(en, idx){
+        revealRow(en.target, (firstBatch ? 700 : 0) + idx * 55);
+        io.unobserve(en.target);
+      });
+      if(vis.length) firstBatch = false;
+    }, { root: bay, threshold: .12 });
+    rows.forEach(function(r){ io.observe(r); });
+  }
+  /* sticky EP header backdrop only once it actually sticks */
+  var epHeads = $$(".ep-head"), stuckTick = false;
+  function markStuck(){
+    stuckTick = false;
+    var bayRect = bay.getBoundingClientRect();
+    epHeads.forEach(function(h){
+      h.classList.toggle("stuck", h.getBoundingClientRect().top <= bayRect.top + 1 && bay.scrollTop > 2);
+    });
+    /* reveal fallback: any pre-hidden row scrolled into the bay shows */
+    rows.forEach(function(r, idx){
+      if(r.classList.contains("rv") && !r.classList.contains("in")){
+        var rr = r.getBoundingClientRect();
+        if(rr.bottom > bayRect.top && rr.top < bayRect.bottom) revealRow(r, (idx % 5) * 45);
+      }
+    });
+  }
+  bay.addEventListener("scroll", function(){
+    if(!stuckTick){ stuckTick = true; requestAnimationFrame(markStuck); }
+  }, { passive:true });
+
+  /* --- BOOT SEQUENCE: the deck powers on like hardware (~1.5s, once) --- */
+  var bootSweepEnd = 0;
+  function boot(){
+    if(reduced || !panel.animate) return;
+    var now = performance.now();
+    bootSweepEnd = now + 1250;
+    function anim(el, frames, dur, delay, easing){
+      if(el) el.animate(frames, { duration:dur, delay:delay, easing:easing || EXPO, fill:"backwards" });
+    }
+    var strip = $(".topstrip");
+    anim(strip, [{ opacity:0, filter:"brightness(2.4)" }, { opacity:1, filter:"brightness(1)" }], 420, 0);
+    anim($(".deck-head"), [{ opacity:0, transform:"translateY(-6px)" }, { opacity:1, transform:"none" }], 460, 90);
+    setTimeout(function(){ scrambleTo($(".deck-head .l"), "ML-01 :: CONTROL DECK :: AUDIO", 620); }, 120);
+    $$(".dash").forEach(function(d, i){
+      d.style.transformOrigin = "left center";
+      anim(d, [{ opacity:0, transform:"scaleX(0)" }, { opacity:1, transform:"scaleX(1)" }], 560, 200 + i * 420);
+    });
+    anim(radar, [{ opacity:0, transform:"scale(.93)" }, { opacity:1, transform:"scale(1.015)", offset:.72 },
+                 { opacity:1, transform:"scale(1)" }], 680, 170);
+    anim(targetEl, [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 500, 430);
+    anim($(".scanpill"), [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 500, 510);
+    $$(".tport").forEach(function(tp, i){
+      anim(tp, [{ opacity:0, transform:"translateY(16px) scale(.55)" },
+                { opacity:1, transform:"translateY(-3px) scale(1.09)", offset:.68 },
+                { opacity:1, transform:"none" }], 480, 560 + i * 62, SPRING);
+    });
+    anim($(".tl-head"), [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 700);
+    anim($(".lcd"), [{ opacity:0 }, { opacity:1, offset:.25 }, { opacity:.25, offset:.42 },
+                      { opacity:1, offset:.6 }, { opacity:.5, offset:.76 }, { opacity:1 }], 460, 920, "steps(1,end)");
+    anim($(".deck-foot"), [{ opacity:0 }, { opacity:1 }], 520, 1010);
+    setTimeout(reticleLock, 780);
+  }
+
+  /* --- main motion loop: level, signal roll, tilt spring, scope, EQ --- */
+  var lastFrame = performance.now(), sigEl = $("#sigPct"), rssiEl = $("#sigRssi");
+  function motionLoop(now){
+    requestAnimationFrame(motionLoop);
+    var dt = Math.min(.05, (now - lastFrame) / 1000); lastFrame = now;
+
+    /* audio level from the analyser (real MP3s + synth sketches).
+       If the analyser reads pure silence while playing (headless /
+       platform quirk), fall back to a beat pulse at the track BPM
+       so the scope and EQ stay alive either way. */
+    var target = 0;
+    if(playing && analyser && freqData){
+      analyser.getByteFrequencyData(freqData);
+      var bass = 0, i;
+      for(i = 1; i < 8; i++) bass += freqData[i];
+      bassLevel = bass / 7 / 255;
+      if(bassLevel < .004) silentFrames++; else silentFrames = 0;
+      usePseudo = silentFrames > 45;
+      if(usePseudo){
+        var phase = (now / 1000) * (tracks[cur].bpm / 60);
+        bassLevel = Math.exp(-(phase % 1) * 3.6);
+        target = .22 + .6 * bassLevel;
+      } else target = Math.min(1, bassLevel * 1.25);
+      if(bassLevel > .68 && now - lastRipple > 240 && ripples.length < 6){
+        ripples.push({ r: scopeW * .09, a: .9 }); lastRipple = now;
+      }
+    } else { bassLevel = 0; silentFrames = 0; usePseudo = false; }
+    level += (target - level) * (target > level ? .45 : .13);
+    if(level < .001) level = 0;
+
+    /* sweep rotation: full speed playing, lazy drift idle */
+    sweepA += dt * (playing ? (Math.PI * 2 / 4.2) : (now < bootSweepEnd ? Math.PI * 2 / 1.15 : Math.PI * 2 / 18));
+
+    /* SIGNAL / RSSI counting roll */
+    if(sigShown !== sigTarget){
+      sigShown += (sigTarget - sigShown) * Math.min(1, dt * 5.5);
+      if(Math.abs(sigTarget - sigShown) < .6) sigShown = sigTarget;
+      sigEl.textContent = Math.round(sigShown) + "%";
+    }
+    if(rssiShown !== rssiTarget){
+      rssiShown += (rssiTarget - rssiShown) * Math.min(1, dt * 5.5);
+      if(Math.abs(rssiTarget - rssiShown) < .6) rssiShown = rssiTarget;
+      rssiEl.textContent = Math.round(rssiShown) + "DB";
+    }
+
+    /* tilt spring integration */
+    var k = 110, c = 15;
+    tilt.vx += ((tilt.tx - tilt.x) * k - tilt.vx * c) * dt;
+    tilt.vy += ((tilt.ty - tilt.y) * k - tilt.vy * c) * dt;
+    tilt.x += tilt.vx * dt; tilt.y += tilt.vy * dt;
+    if(Math.abs(tilt.x) > .0005 || Math.abs(tilt.y) > .0005 ||
+       Math.abs(tilt.vx) > .001 || Math.abs(tilt.vy) > .001) applyTilt();
+
+    drawScope(now, dt);
+
+    /* live EQ on the playing row */
+    if(playing && !reduced){
+      var bars = tracks[cur].eqBars;
+      for(var bi = 0; bi < bars.length; bi++){
+        var v;
+        if(analyser && freqData && !usePseudo){
+          var bin = Math.min(freqData.length - 1, Math.floor(2 * Math.pow(46, bi / (bars.length - 1))));
+          v = freqData[bin] / 255;
+        } else v = Math.max(.08, (.3 + .55 * bassLevel) * (.55 + .45 * Math.sin(now * .009 + bi * 1.7)));
+        bars[bi].style.transform = "scaleY(" + Math.max(.06, Math.pow(v, 1.15)).toFixed(3) + ")";
+        bars[bi].style.opacity = (.35 + .65 * v).toFixed(3);
+      }
+    }
+  }
+
+  sizeScope();
+  boot();
+  if(!reduced) requestAnimationFrame(motionLoop);
+  else drawScope(0, 0);
+
+  syncUI();
+})();
+</script>
+</body>
+</html>
