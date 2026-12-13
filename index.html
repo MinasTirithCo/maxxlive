@@ -23,10 +23,23 @@
     --lcd-h:64px;
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body{ height:100%; }
-  /* true black surround, overscroll included — the aluminium unit
-     floats on black like a product shot */
-  html{ overflow:hidden; background:#000; color-scheme:dark; }
+  /* true black surround — the aluminium unit floats on black like
+     a product shot. The root is LOCKED, not just overflow-clipped:
+     overflow:hidden alone still rubber-bands on iOS once Safari's
+     toolbar hides and the dynamic viewport grows (a drag anywhere
+     — including the tracklist bay when its collapsed content fits
+     the taller bay — chained to the page and moved the module).
+     So: html/body height pinned to the dynamic viewport, body
+     position:fixed (out of flow, nothing for the root scroller to
+     scroll), overscroll-behavior:none (no bounce, no chaining),
+     touch-action:pinch-zoom (no pan gesture outside the bay;
+     pinch zoom stays available). The bay is the one scroller. */
+  html{
+    height:100vh; height:100dvh;
+    overflow:hidden; overscroll-behavior:none;
+    touch-action:pinch-zoom; overflow-anchor:none;
+    background:#000; color-scheme:dark;
+  }
   body{
     margin:0;
     font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -35,10 +48,14 @@
     /* ONE complete module: the deck fills the viewport, the page never scrolls.
        The body tracks the dynamic viewport, so hiding Safari's toolbar
        grows the body and the module stretches to fill the new height;
-       showing it again shrinks both back, live, no reload. */
+       showing it again shrinks both back, live, no reload. Fixed
+       positioning keeps that stretch while making the page itself
+       immovable in BOTH toolbar states. */
+    position:fixed; inset:0; width:100%;
     height:100vh;
     height:100dvh;
-    overflow:hidden;
+    overflow:hidden; overscroll-behavior:none;
+    touch-action:pinch-zoom; overflow-anchor:none;
     display:flex;
     align-items:center;
     justify-content:center;
@@ -72,6 +89,11 @@
     width:100%; max-width:min(880px, 100%); margin:0 auto;
     flex:1 1 auto; align-self:stretch; min-width:0; min-height:0;
     display:flex; flex-direction:column;
+    /* no pan gesture starts on the deck itself — taps, the radar
+       drag and the volume slider still get their pointer events;
+       the bay below re-allows pan-y for its own internal scroll
+       (touch-action intersects only up to the scrolling element) */
+    touch-action:pinch-zoom;
     /* --frame = rendered width of the machined edge band (160px slice
        of the frame plate, scaled with the panel, capped on desktop).
        Corner radius = the plate's own 118/160 of that band, so the
@@ -252,7 +274,10 @@
        bay naturally gets real space — no forced min-height */
     flex:1 1 auto; min-height:0;
     overflow-y:auto; overflow-x:hidden;
-    overscroll-behavior:contain;
+    /* none, not contain: at the bay's edges the gesture dies here
+       instead of chaining to the page or bouncing the module */
+    overscroll-behavior:none;
+    touch-action:pan-y pinch-zoom;
     -webkit-overflow-scrolling:touch;
     scrollbar-width:none;
     margin:2px -6px 0; padding:0 6px;
@@ -355,6 +380,8 @@
   .lcd-seq{ border-left:1px solid rgba(255,255,255,.16); }
   .lcd-seq b{ font-weight:800; color:#fff; }
   .lcd input[type="range"]{
+    /* horizontal drag belongs to the slider, never to a page pan */
+    touch-action:pan-x pinch-zoom;
     -webkit-appearance:none; appearance:none; opacity:1; visibility:visible;
     width:76px; height:22px; border-radius:2px;
     background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.28)) center / 100% 4px no-repeat;
@@ -670,6 +697,11 @@
   }
   @media (prefers-reduced-motion: reduce){
     #toolbarHint{ transition:none; transform:translate(-50%, 0); }
+  }
+
+  /* the scroll lock is a screen behaviour — print the deck plainly */
+  @media print{
+    html,body{ position:static; height:auto; overflow:visible; }
   }
 
 </style>
@@ -1745,6 +1777,43 @@
   else drawScope(0, 0);
 
   syncUI();
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  /* SCROLL LOCK — iOS Safari rubber-bands the root scroller even
+     with overflow:hidden + overscroll-behavior:none, worst in the
+     taller toolbar-hidden state where the collapsed tracklist fits
+     the bay and every drag chains to the page. This guard kills
+     the pan at the source: a single-touch move is cancelled
+     everywhere except (a) the volume slider, whose drag must stay
+     native, and (b) inside the bay while the bay itself can still
+     scroll in that direction. At the bay's edges, or when its
+     content fits and it cannot scroll at all, the move is
+     cancelled too — the module never moves, only the bay scrolls.
+     Taps are untouched (no move, no cancel), pinch is left alone. */
+  var bay = document.getElementById("bay");
+  var vol = document.getElementById("vol");
+  var lastY = null;
+  document.addEventListener("touchstart", function(e){
+    if(e.touches.length === 1) lastY = e.touches[0].clientY;
+  }, { passive:true });
+  document.addEventListener("touchmove", function(e){
+    if(e.touches.length !== 1 || !e.cancelable) return;
+    var y = e.touches[0].clientY;
+    var dy = (lastY == null ? 0 : y - lastY);
+    lastY = y;
+    var t = e.target;
+    if(vol && (t === vol || vol.contains(t))) return;
+    if(bay && bay.contains(t)){
+      var max = bay.scrollHeight - bay.clientHeight;
+      var atEdge = (bay.scrollTop <= 0 && dy > 0) ||
+                   (bay.scrollTop >= max - 1 && dy < 0);
+      if(max > 0 && !atEdge) return; /* bay scrolls, page doesn't */
+    }
+    e.preventDefault();
+  }, { passive:false });
 })();
 </script>
 <script>
