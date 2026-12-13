@@ -344,6 +344,21 @@
     position:absolute; left:0; top:0; bottom:0; width:0%; display:block;
     background:repeating-linear-gradient(90deg, var(--ink) 0 13px, transparent 13px 16.5px);
   }
+  /* finger-scrub surfaces: the playing row's block meter and the
+     SIGNAL pill. touch-action:none means a horizontal slide is
+     ours from the first pixel — the bay cannot steal it for
+     scrolling and the page cannot rubber-band. Only the ACTIVE
+     row's meter is a scrub surface, so bay scrolling starting on
+     any other row (or elsewhere) is untouched. The ::after is an
+     invisible taller hit band around the thin printed meter;
+     layout and visuals do not move. */
+  .track.active .blocks{ touch-action:none; cursor:ew-resize; }
+  .track.active .blocks::after{
+    content:""; position:absolute; left:0; right:0; top:-11px; bottom:-11px;
+  }
+  .scanpill{ touch-action:none; cursor:ew-resize; }
+  .panel.scrubbing .scanpill{ border-color:var(--orange-deep); }
+  .panel.scrubbing .track.active .blocks{ outline:1px solid var(--orange-deep); outline-offset:2px; }
 
   /* ---------- footer line (end of panel, like the mockup) ---------- */
   .deck-foot{
@@ -601,7 +616,7 @@
   .blocks .eq i{ position:static; flex:1 1 0; height:100%; width:auto; background:var(--ink);
     transform:scaleY(.08); transform-origin:50% 100%; will-change:transform; }
   .track.eq-on .blocks .eq{ opacity:1; }
-  .track.eq-on .blocks > i{ opacity:.28; }
+  .track.eq-on .blocks > i{ opacity:.5; }
 
   /* sticky EP headers inside the bay — backdrop via ::before so the
      header's flow size (and every measured spacing) is unchanged */
@@ -746,7 +761,7 @@
       <div class="radar-glass" id="radarGlass" aria-hidden="true"></div>
     </div>
     <p class="target" id="targetLine">TARGET: STANDBY — AWAITING INPUT</p>
-    <div class="scanpill">
+    <div class="scanpill" id="scanPill">
       <span>RADAR / AUDITORY SCAN</span><span class="sep">|</span>
       <span>SIGNAL <b id="sigPct">0%</b></span><span class="sep">|</span>
       <span>SPL <b id="lufsVal">--.-</b></span>
@@ -929,6 +944,13 @@
   <div id="toolbarHint">HIDE TOOLBAR</div>
 </div>
 
+<!-- Real tracks play through this native element ONLY — never routed
+     through WebAudio. iOS suspends an AudioContext when the tab/app
+     is swiped away; a media element routed through it warbles in
+     pitch on return and cannot play in the background. The element
+     on its own keeps playing (tab switch, app switch, lock screen)
+     at a locked 1.0 rate until the page is closed. -->
+<audio id="audioEl" preload="metadata" playsinline webkit-playsinline hidden></audio>
 <script>
 (function(){
   "use strict";
@@ -988,6 +1010,7 @@
     };
   });
   var cur = 0, playing = false, started = false, elapsed = 0, lastTs = null;
+  var scrubbing = false, suppressClickUntil = 0;
   var vol = 62;
 
   /* static bracket-meter fills for idle rows (seeded, like the mockup's readouts) */
@@ -1078,9 +1101,24 @@
   });
 
   /* ---------- real-audio element ---------- */
-  var audioEl = new Audio();
-  audioEl.preload = "metadata";
+  var audioEl = document.getElementById("audioEl");
   audioEl.volume = vol / 100;
+  /* pitch is locked: rate 1.0 forever, nothing in this deck may
+     modulate playbackRate or detune. defaultPlaybackRate covers
+     src changes; the ratechange guard snaps back anything the
+     platform drifts on an interrupt/resume cycle. */
+  function lockRate(){
+    try{
+      audioEl.defaultPlaybackRate = 1;
+      if(audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
+      if("preservesPitch" in audioEl) audioEl.preservesPitch = true;
+      if("webkitPreservesPitch" in audioEl) audioEl.webkitPreservesPitch = true;
+    }catch(e){}
+  }
+  lockRate();
+  audioEl.addEventListener("ratechange", function(){
+    if(audioEl.playbackRate !== 1) lockRate();
+  });
   var loadedSrc = null;
   function isReal(tr){ return !!(tr && tr.src); }
   function stopSynth(){
@@ -1096,7 +1134,29 @@
     }
   });
   audioEl.addEventListener("timeupdate", function(){
+    if(scrubbing) return; /* the finger owns the position mid-scrub */
     if(isReal(tracks[cur]) && playing){ elapsed = audioEl.currentTime; updateProgress(); }
+  });
+  /* lock-screen / headset / system transport: keep the deck's
+     state honest when the element is paused or resumed outside
+     our own buttons. Our own pause() clears `playing` first and
+     loadTrack restarts synchronously, so the audioEl.paused
+     checks below filter out echoes of our own calls. */
+  audioEl.addEventListener("pause", function(){
+    if(scrubbing || audioEl.ended || !audioEl.paused) return;
+    if(playing && started && isReal(tracks[cur])){
+      playing = false;
+      log("PAUSED " + tracks[cur].title.toUpperCase());
+      syncUI();
+    }
+  });
+  audioEl.addEventListener("play", function(){
+    lockRate();
+    if(!playing && started && isReal(tracks[cur]) && !audioEl.paused){
+      playing = true;
+      log("PLAYING " + tracks[cur].title.toUpperCase());
+      syncUI();
+    }
   });
   audioEl.addEventListener("ended", function(){
     if(isReal(tracks[cur])){ log("TRACK END — AUTO ADVANCE"); loadTrack(cur + 1, true); }
@@ -1104,14 +1164,15 @@
 
   /* ---------- synth-sketch engine (the six unreleased Rated M tracks) ---------- */
   var AC = null, master = null, schedTimer = null, nextNoteTime = 0, step = 0, padNodes = [];
-  var analyser = null, freqData = null, mediaSrc = null;
+  var analyser = null, freqData = null;
   /* LUFS meter state: K-weighted (BS.1770) momentary loudness,
      tapped post-volume / post-compressor — the real output level */
   var meterL = null, meterR = null, meterBufL = null, meterBufR = null;
   var lufsMs = 0, lufsLastTs = null, lufsTextAt = 0;
   var SCALE = [0,0,3,5,7,10,12,15,12,10,7,5,3,0,-2,0];
-  /* one context for both engines: synth master and the real <audio>
-     element both feed the analyser that drives the scope + EQ */
+  /* WebAudio serves ONLY the synth sketches: synth master feeds
+     the analyser that drives the scope + EQ + SPL tap for them.
+     Real MP3s bypass this graph entirely (see startEnvelope). */
   function ensureCtx(){
     if(!AC){
       try{
@@ -1153,13 +1214,93 @@
     }
     return true;
   }
-  function hookRealAudio(){
-    if(!ensureCtx()) return;
-    if(AC.state === "suspended") AC.resume();
-    if(!mediaSrc){
-      try{ mediaSrc = AC.createMediaElementSource(audioEl); mediaSrc.connect(analyser); }
-      catch(e){ mediaSrc = null; }
-    }
+  /* Real tracks are NEVER hooked into WebAudio (see the <audio>
+     note in the markup): no createMediaElementSource, so nothing
+     can suspend, resample or pitch-bend them, and iOS lets the
+     element keep playing in the background. The analyser graph
+     below now serves only the synth sketches.
+     Tradeoff: the live analyser tap is gone for real tracks, so
+     the SPL meter and scope/EQ level for them are driven by a
+     loudness envelope decoded from the actual MP3 file (RMS per
+     100ms, computed once per track in the background, scaled by
+     the volume setting). The level is the track's real level at
+     the playhead; the EQ bar distribution is shaped from it.
+     Decoding uses an OfflineAudioContext, which never touches
+     the audio session or the playing element. */
+  function envRms(tr){
+    if(!tr || !tr.env || !tr.env.length) return null;
+    var t = scrubbing ? elapsed
+      : (isReal(tr) && loadedSrc === tr.src ? audioEl.currentTime : elapsed);
+    var i = Math.floor(t / 0.1);
+    if(i < 0) i = 0;
+    if(i >= tr.env.length) i = tr.env.length - 1;
+    return tr.env[i];
+  }
+  function startEnvelope(tr){
+    if(!isReal(tr) || tr.env || tr.envState === "loading" || tr.envState === "failed") return;
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if(!OAC || !window.fetch){ tr.envState = "failed"; return; }
+    tr.envState = "loading";
+    fetch(tr.src).then(function(r){
+      if(!r.ok) throw new Error("fetch " + r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new OAC(1, 1, 44100).decodeAudioData(buf);
+    }).then(function(decoded){
+      var sr = decoded.sampleRate, win = Math.max(1, Math.round(sr * 0.1));
+      var nWin = Math.max(1, Math.ceil(decoded.length / win));
+      var env = new Float32Array(nWin);
+      var chans = [];
+      for(var c = 0; c < decoded.numberOfChannels; c++) chans.push(decoded.getChannelData(c));
+      var w = 0;
+      (function chunk(){
+        var end = Math.min(nWin, w + 240); /* ~24s of audio per slice, no jank */
+        for(; w < end; w++){
+          var start = w * win, stop = Math.min(decoded.length, start + win), sum = 0;
+          for(var ci = 0; ci < chans.length; ci++){
+            var d = chans[ci];
+            for(var i = start; i < stop; i++) sum += d[i] * d[i];
+          }
+          env[w] = Math.sqrt(sum / Math.max(1, (stop - start) * chans.length));
+        }
+        if(w < nWin){ setTimeout(chunk, 0); return; }
+        tr.env = env; tr.envState = "ready";
+      })();
+    }).catch(function(){ tr.envState = "failed"; });
+  }
+  /* Media Session: lock-screen / Control Centre metadata and
+     transport for the playing track. Handlers are registered
+     once (below, after the transport functions); this only
+     publishes metadata + state. */
+  var msTitle = null;
+  function syncMediaSession(){
+    if(!("mediaSession" in navigator)) return;
+    var tr = tracks[cur];
+    try{
+      navigator.mediaSession.playbackState =
+        playing ? "playing" : (started ? "paused" : "none");
+      if(started && msTitle !== tr.title){
+        msTitle = tr.title;
+        var art = tr.ep === "M" ? "0428b750d7.jpg"
+          : tr.ep === "RATED M" ? "6056cfbdae.jpg" : "023c5dfab2.jpg";
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: tr.title, artist: "MAXX", album: tr.ep,
+          artwork: [{ src: art, type: "image/jpeg" }]
+        });
+      }
+    }catch(e){}
+  }
+  function syncPositionState(){
+    if(!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+    var tr = tracks[cur];
+    if(!started || !(tr.dur > 0)) return;
+    try{
+      navigator.mediaSession.setPositionState({
+        duration: tr.dur,
+        playbackRate: 1,
+        position: Math.min(tr.dur, Math.max(0, elapsed))
+      });
+    }catch(e){}
   }
   function freq(root, semis){ return root * Math.pow(2, semis/12); }
   function scheduleStep(t, s, tr){
@@ -1195,7 +1336,7 @@
     [0,3,7].forEach(function(semi){
       var o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
       o.type = "sawtooth"; o.frequency.value = freq(tr.root * 2, semi);
-      o.detune.value = (semi - 3) * 4;
+      o.detune.value = 0; /* no detune, ever — pitch stays put */
       f.type = "lowpass"; f.frequency.value = 420;
       g.gain.value = 0;
       g.gain.linearRampToValueAtTime(.028, AC.currentTime + 1.6);
@@ -1225,6 +1366,9 @@
     startPad(tr);
     schedTimer = setInterval(function(){
       var spb = 60 / tr.bpm / 2;
+      /* backgrounded/throttled timers must not burst-schedule a
+         backlog of notes in the past on return — resync instead */
+      if(nextNoteTime < AC.currentTime - .05) nextNoteTime = AC.currentTime + .06;
       while(nextNoteTime < AC.currentTime + .18){
         scheduleStep(nextNoteTime, step, tr);
         nextNoteTime += spb; step++;
@@ -1258,6 +1402,7 @@
     radar.classList.toggle("playing", playing && !reduced);
     $("#playBtn").classList.toggle("pressed", playing);
     $("#playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
+    syncMediaSession();
     tracks.forEach(function(t, i){
       t.el.classList.toggle("active", i === cur && started);
       t.el.classList.toggle("eq-on", i === cur && started && playing && !reduced);
@@ -1278,6 +1423,7 @@
        of flashing past it on auto-advance. */
     sigEl.textContent = (started ? Math.round(p * 100) : 0) + "%";
     $("#lcdTime").textContent = fmt(elapsed) + " / " + fmt(tr.dur);
+    syncPositionState();
   }
 
   /* ---------- transport ---------- */
@@ -1286,9 +1432,11 @@
     var tr = tracks[cur];
     started = true;
     if(isReal(tr)){
-      stopSynth();
-      hookRealAudio();
-      if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; audioEl.load(); }
+      stopSynth(); /* synth engine off; the element is not in that graph */
+      lockRate();
+      audioEl.preload = "auto"; /* after first intent: smooth background advance */
+      if(loadedSrc !== tr.src){ audioEl.src = tr.src; loadedSrc = tr.src; audioEl.load(); lockRate(); }
+      startEnvelope(tr);
       var pr = audioEl.play();
       if(pr && pr.catch) pr.catch(function(){});
     } else {
@@ -1304,7 +1452,9 @@
     playing = false;
     stopReal();
     if(schedTimer){ clearInterval(schedTimer); schedTimer = null; }
-    if(AC){ stopPad(); AC.suspend(); }
+    /* suspend the context only for synth sketches — a real track
+       is not in that graph and pausing it must not touch it */
+    if(AC && !isReal(tracks[cur])){ stopPad(); AC.suspend(); }
     if(!silent) log("PAUSED " + tracks[cur].title.toUpperCase());
     syncUI();
   }
@@ -1337,7 +1487,7 @@
     if(AC) stopPad();
     playing = false;
     tracks.forEach(function(t){ t.fillEl.style.width = "0%"; });
-    if(isReal(tracks[cur])){ audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src; audioEl.load(); }
+    if(isReal(tracks[cur])){ audioEl.src = tracks[cur].src; loadedSrc = tracks[cur].src; audioEl.load(); lockRate(); }
     started = true;
     log("LOADED " + tracks[cur].title.toUpperCase() + " — " + tracks[cur].ep);
     syncUI();
@@ -1352,17 +1502,110 @@
     if(elapsed > 3){ elapsed = 0; if(isReal(tracks[cur])){ try{ audioEl.currentTime = 0; }catch(e){} } log("RESTART " + tracks[cur].title.toUpperCase()); updateProgress(); }
     else loadTrack(cur - 1, playing);
   });
+  /* ---------- seek + finger-slide scrubbing ----------
+     Slide a finger horizontally across the playing row's block
+     meter (or the SIGNAL pill, which is visible even when the
+     EP is folded) and the song follows continuously: SIGNAL,
+     LCD time and the meter fill update live under the finger.
+     Release resumes playing at the new position if it was
+     playing, stays paused if it was paused. A plain tap on the
+     meter still seeks, exactly as before. */
+  var lastScrubSeekAt = 0;
+  function seekToFrac(frac, final){
+    var tr = tracks[cur];
+    frac = Math.min(1, Math.max(0, frac));
+    elapsed = frac * tr.dur;
+    if(isReal(tr)){
+      var now = performance.now();
+      /* during the slide, throttle element seeks (the display
+         still tracks every move); the release seek is exact.
+         Clamp a hair before the end so a 100% scrub plays out
+         and auto-advances instead of ending mid-gesture. */
+      if(final || now - lastScrubSeekAt > 120){
+        lastScrubSeekAt = now;
+        var cap = Math.max(0, (isFinite(audioEl.duration) && audioEl.duration > 0
+          ? audioEl.duration : tr.dur) - 0.05);
+        try{ audioEl.currentTime = Math.min(elapsed, cap); }catch(err){}
+      }
+    }
+    updateProgress();
+    return frac;
+  }
+  function seekToSeconds(sec){
+    var tr = tracks[cur];
+    if(!started || !(tr.dur > 0)) return;
+    var frac = seekToFrac(sec / tr.dur, true);
+    log("SEEK " + Math.round(frac * 100) + "% — " + tr.title.toUpperCase());
+  }
+  function attachScrub(el, trackIndex){
+    var scrubWasPlaying = false, scrubPointerId = null;
+    function fracFromEvent(e){
+      var rect = el.getBoundingClientRect();
+      return rect.width ? (e.clientX - rect.left) / rect.width : 0;
+    }
+    function canScrub(){
+      return powerOn && started && (trackIndex === null || trackIndex === cur);
+    }
+    el.addEventListener("pointerdown", function(e){
+      if(!canScrub() || scrubbing) return;
+      if(e.button !== undefined && e.button > 0) return;
+      scrubbing = true;
+      scrubPointerId = e.pointerId;
+      scrubWasPlaying = playing;
+      try{ el.setPointerCapture(e.pointerId); }catch(err){}
+      /* hold the element still while the finger owns the
+         position — repeated live seeks on iOS are a pitch/
+         stall hazard. `playing` stays true, so the deck and
+         lock screen keep showing PLAYING; release resumes. */
+      if(scrubWasPlaying && isReal(tracks[cur])){ try{ audioEl.pause(); }catch(err){} }
+      $("#panel").classList.add("scrubbing");
+      seekToFrac(fracFromEvent(e), false);
+      e.preventDefault();
+    });
+    el.addEventListener("pointermove", function(e){
+      if(!scrubbing || e.pointerId !== scrubPointerId) return;
+      seekToFrac(fracFromEvent(e), false);
+      e.preventDefault();
+    });
+    function endScrub(e){
+      if(!scrubbing || e.pointerId !== scrubPointerId) return;
+      var frac = seekToFrac(fracFromEvent(e), true);
+      scrubbing = false;
+      scrubPointerId = null;
+      $("#panel").classList.remove("scrubbing");
+      /* the click that follows a scrub must not toggle pause
+         or re-seek from a release point outside the meter */
+      suppressClickUntil = Date.now() + 500;
+      log("SEEK " + Math.round(frac * 100) + "% — " + tracks[cur].title.toUpperCase());
+      if(scrubWasPlaying && playing){
+        if(isReal(tracks[cur])){
+          lockRate();
+          var pr = audioEl.play();
+          if(pr && pr.catch) pr.catch(function(){});
+        } else if(AC && AC.state !== "running"){
+          AC.resume();
+          nextNoteTime = AC.currentTime + .06;
+        }
+      }
+      syncUI();
+    }
+    el.addEventListener("pointerup", endScrub);
+    el.addEventListener("pointercancel", endScrub);
+  }
+  tracks.forEach(function(tr, i){ attachScrub(tr.blocksEl, i); });
+  attachScrub($("#scanPill"), null);
   tracks.forEach(function(tr, i){
     tr.el.addEventListener("click", function(e){
       if(!powerOn) return;
-      /* clicking the current row's block meter seeks inside the track */
+      if(Date.now() < suppressClickUntil) return; /* scrub already handled it */
+      /* clicking the current row's block meter seeks inside the track
+         (keyboard / no-pointer-events fallback; pointer taps are
+         handled by the scrub surface above) */
       if(i === cur && started && tr.blocksEl.contains(e.target)){
         var rect = tr.blocksEl.getBoundingClientRect();
-        var p = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-        elapsed = p * tr.dur;
-        if(isReal(tr)){ try{ audioEl.currentTime = elapsed; }catch(err){} }
-        log("SEEK " + Math.round(p * 100) + "% — " + tr.title.toUpperCase());
-        updateProgress();
+        seekToFrac(rect.width ? (e.clientX - rect.left) / rect.width : 0, true);
+        log("SEEK " + Math.round(Math.min(1, Math.max(0, elapsed / tr.dur)) * 100) +
+            "% — " + tr.title.toUpperCase());
         return;
       }
       if(i === cur){ playing ? pause() : play(); }
@@ -1380,7 +1623,15 @@
       : Math.min(0.1, Math.max(0, (now - lufsLastTs) / 1000));
     lufsLastTs = now;
     var ms = 0;
-    if(playing && meterL && meterR && AC && AC.state === "running"){
+    var rms = playing && isReal(tracks[cur]) ? envRms(tracks[cur]) : null;
+    if(rms !== null){
+      /* real track: loudness from the file's own envelope at the
+         playhead, scaled by the volume setting (see the tradeoff
+         note at startEnvelope). Until the envelope lands the
+         meter honestly reads --.- rather than inventing a level. */
+      var scaled = rms * (vol / 100);
+      ms = scaled * scaled;
+    } else if(playing && !isReal(tracks[cur]) && meterL && meterR && AC && AC.state === "running"){
       meterL.getFloatTimeDomainData(meterBufL);
       meterR.getFloatTimeDomainData(meterBufR);
       var sum = 0;
@@ -1402,9 +1653,11 @@
   /* progress clock (synth tracks run on this clock; real files own theirs) */
   function tick(ts){
     updateLufs(ts);
-    if(playing && !isReal(tracks[cur])){
+    if(playing && !isReal(tracks[cur]) && !scrubbing){
       if(lastTs == null) lastTs = ts;
-      var dt = (ts - lastTs) / 1000; lastTs = ts;
+      /* clamp: rAF pauses while swiped away, and the synth clock
+         must not leap forward by the whole absence on return */
+      var dt = Math.min(0.25, Math.max(0, (ts - lastTs) / 1000)); lastTs = ts;
       elapsed += dt;
       if(elapsed >= tracks[cur].dur){ log("TRACK END — AUTO ADVANCE"); loadTrack(cur + 1, true); }
       else updateProgress();
@@ -1427,6 +1680,58 @@
   document.addEventListener("keydown", function(e){
     if(powerOn && e.key === " " && document.activeElement === document.body){ e.preventDefault(); playing ? pause() : play(); }
   });
+
+  /* lock-screen / headset transport */
+  if("mediaSession" in navigator && navigator.mediaSession.setActionHandler){
+    var msHandlers = {
+      play: function(){ if(powerOn && !playing) play(); },
+      pause: function(){ if(playing) pause(); },
+      previoustrack: function(){ if(powerOn) loadTrack(cur - 1, playing); },
+      nexttrack: function(){ if(powerOn) loadTrack(cur + 1, playing); },
+      seekbackward: function(d){ seekToSeconds(elapsed - ((d && d.seekOffset) || 10)); },
+      seekforward: function(d){ seekToSeconds(elapsed + ((d && d.seekOffset) || 10)); },
+      seekto: function(d){ if(d && typeof d.seekTime === "number") seekToSeconds(d.seekTime); }
+    };
+    Object.keys(msHandlers).forEach(function(action){
+      try{ navigator.mediaSession.setActionHandler(action, msHandlers[action]); }
+      catch(e){ /* action unsupported on this platform */ }
+    });
+  }
+
+  /* Swiping away (tab switch, app switch, lock screen) must NOT
+     stop the music: nothing is paused or suspended on hide, for
+     real tracks or synth sketches. The native element keeps
+     playing in the background; only closing the page stops it.
+     On return, cleanly re-lock the rate, resync the readouts
+     from the element's own clock, and resume anything the
+     system interrupted — without any rate drift. If the user
+     paused from the lock screen while away, `playing` is
+     already false (media-session / element pause handlers),
+     so this never restarts against their intent. */
+  function onReturn(){
+    if(document.visibilityState && document.visibilityState !== "visible") return;
+    if(!powerOn) return;
+    lockRate();
+    if(!started) return;
+    if(isReal(tracks[cur])){
+      if(!scrubbing) elapsed = audioEl.currentTime;
+      if(playing && audioEl.paused && !audioEl.ended){
+        var pr = audioEl.play();
+        if(pr && pr.catch) pr.catch(function(){});
+      }
+    } else if(playing && AC && AC.state !== "running"){
+      AC.resume();
+      nextNoteTime = AC.currentTime + .06; /* no backlog burst */
+      lastTs = null;
+    }
+    syncUI();
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible") onReturn();
+    /* hidden: deliberately nothing — playback continues */
+  });
+  window.addEventListener("pageshow", onReturn);
+  document.addEventListener("resume", onReturn);
 
   /* ================================================================
      MOTION PASS — boot choreography, living scope, parallax tilt,
@@ -1747,7 +2052,24 @@
        platform quirk), fall back to a beat pulse at the track BPM
        so the scope and EQ stay alive either way. */
     var target = 0;
-    if(playing && analyser && freqData){
+    var envLevel = playing && isReal(tracks[cur]) ? envRms(tracks[cur]) : null;
+    if(envLevel !== null){
+      /* real track level from the file envelope (no live tap —
+         the element bypasses WebAudio for background playback) */
+      bassLevel = Math.min(1, envLevel * 3.4 * (0.35 + 0.65 * (vol / 100)));
+      usePseudo = false; silentFrames = 0;
+      target = Math.min(1, bassLevel * 1.25);
+      if(bassLevel > .68 && now - lastRipple > 240 && ripples.length < 6){
+        ripples.push({ r: scopeW * .09, a: .9 }); lastRipple = now;
+      }
+    } else if(playing && isReal(tracks[cur])){
+      /* envelope still decoding: beat pulse keeps the scope
+         alive; the SPL readout stays --.- until it lands */
+      usePseudo = true;
+      var ephase = (now / 1000) * (tracks[cur].bpm / 60);
+      bassLevel = Math.exp(-(ephase % 1) * 3.6);
+      target = .22 + .6 * bassLevel;
+    } else if(playing && analyser && freqData){
       analyser.getByteFrequencyData(freqData);
       var bass = 0, i;
       for(i = 1; i < 8; i++) bass += freqData[i];
@@ -1779,17 +2101,24 @@
 
     drawScope(now, dt);
 
-    /* live EQ on the playing row */
+    /* live EQ on the playing row — the bars ARE the progress
+       readout and the seek surface: bars behind the playhead
+       (left of the song's position) render full-strength ink,
+       bars ahead of it faint, so where the song is reads
+       straight off the EQ. `elapsed` is finger-owned during a
+       scrub, so the boundary slides with the slide. */
     if(playing && !reduced){
       var bars = tracks[cur].eqBars;
+      var prog = tracks[cur].dur ? Math.min(1, Math.max(0, elapsed / tracks[cur].dur)) : 0;
       for(var bi = 0; bi < bars.length; bi++){
         var v;
-        if(analyser && freqData && !usePseudo){
+        if(analyser && freqData && !usePseudo && !isReal(tracks[cur])){
           var bin = Math.min(freqData.length - 1, Math.floor(2 * Math.pow(46, bi / (bars.length - 1))));
           v = freqData[bin] / 255;
         } else v = Math.max(.08, (.3 + .55 * bassLevel) * (.55 + .45 * Math.sin(now * .009 + bi * 1.7)));
+        var played = (bi + .5) / bars.length <= prog;
         bars[bi].style.transform = "scaleY(" + Math.max(.06, Math.pow(v, 1.15)).toFixed(3) + ")";
-        bars[bi].style.opacity = (.35 + .65 * v).toFixed(3);
+        bars[bi].style.opacity = (played ? .55 + .45 * v : .14 + .22 * v).toFixed(3);
       }
     }
   }
@@ -1829,6 +2158,13 @@
     lastY = y;
     var t = e.target;
     if(vol && (t === vol || vol.contains(t))) return;
+    /* finger-scrub surfaces: kill the pan here so the bay can
+       never steal a horizontal slide through the song (the
+       pointer events that drive the scrub are unaffected) */
+    if(t && t.closest && t.closest(".scanpill, .track.active .blocks")){
+      e.preventDefault();
+      return;
+    }
     if(bay && bay.contains(t)){
       var max = bay.scrollHeight - bay.clientHeight;
       var atEdge = (bay.scrollTop <= 0 && dy > 0) ||
