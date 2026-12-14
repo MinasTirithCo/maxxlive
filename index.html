@@ -744,6 +744,149 @@
     html,body{ position:static; height:auto; overflow:visible; }
   }
 
+
+  /* ============================================================
+     GLASS SCREEN — built by the original ML-01 method: plates
+     extracted from the reference image's OWN pixels (amber
+     image, 1232x2064), no CSS recreation of the hardware.
+     Bezel x154-1073 y323-1013 = 920x691 = 76.8x57.7cqw;
+     glass x206-1018 y372-960 = 812x588.
+     Layer order (Maxx: text BEHIND the glass glare):
+       1. 9b565d2731.webp — bezel, corner screws and
+          dark glass cropped from the image, baked UI + glare
+          cleaned from the glass's own pixels, Real-ESRGAN x4
+          ONNX upscale (3680x2764), native grain blended back.
+       2. 5d03a0d9ac.webp — extracted amber linework:
+          inner frame, dashed rule, progress pill outline,
+          foot rule (fades with power, like the interface).
+       3. Live interface (DOM/canvas): title, NOW PLAYING,
+          progress fill, times, SIGNAL/SPL, segmented EQ,
+          telemetry — positions measured off the image.
+       4. 44f7043265.webp — the diagonal reflection
+          streak extracted from the image as a transparent
+          overlay ON TOP of all live text/EQ, washing the
+          glyphs where it crosses, exactly as in the image.
+     Inside-glass units are glass-container cqw/cqh (812x588).
+  ============================================================ */
+  .glass-screen{
+    position:relative; flex:none; margin:0 auto;
+    width:min(520px, 76.8%, calc(31dvh * 1.331));
+    aspect-ratio:920 / 691;
+    touch-action:none;
+    filter:drop-shadow(0 14px 22px rgba(20,22,24,.38));
+  }
+  @media (max-width:759px){
+    .glass-screen{ width:76.8cqw; height:57.7cqw; aspect-ratio:auto; }
+    /* measured: dash->bezel 7.43cqw, bezel->TARGET glyph 7.93cqw */
+    .radar-zone{ padding-top:7.43cqw; }
+    .target{ margin-top:7.16cqw; }
+  }
+  .gs-plate,.gs-lines,.gs-glare{
+    position:absolute; inset:0; width:100%; height:100%;
+    pointer-events:none; user-select:none; -webkit-user-drag:none;
+  }
+  .gs-plate{ z-index:1; }
+  .gs-lines{ z-index:2; transition:opacity .35s ease; }
+  .panel.off .gs-lines{ opacity:0; }
+  /* live interface sits over the glass rect of the plate:
+     left 52/920, top 49/691, width 812/920, height 588/691 */
+  .gs-display{
+    position:absolute; z-index:3;
+    left:5.652%; top:7.092%; width:88.261%; height:85.094%;
+    container-type:size; overflow:hidden;
+    color:#f58d1e;
+  }
+  .panel.off .gs-in{ opacity:0; }
+  .gs-in{
+    position:absolute; inset:0;
+    transition:opacity .35s ease;
+    font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-shadow:0 0 5px rgba(255,138,30,.55), 0 0 16px rgba(255,120,20,.30);
+    font-variant-numeric:tabular-nums; text-align:left;
+  }
+  .gs-scan{ display:none; }
+
+  /* play triangle + song title — glyphs x270-512 y437-467 in image */
+  .gs-titlerow{
+    position:absolute; left:7.88cqw; top:10.2cqh; right:7cqw;
+    display:flex; align-items:center; gap:3.2cqw; min-width:0;
+  }
+  .gs-icon{
+    flex:none; width:0; height:0;
+    border-left:3.3cqw solid #f58d1e;
+    border-top:2.55cqh solid transparent;
+    border-bottom:2.55cqh solid transparent;
+    filter:drop-shadow(0 0 5px rgba(255,138,30,.8));
+  }
+  .glass-screen.paused .gs-icon{
+    width:2.2cqw; height:4.6cqh; border:0;
+    background:linear-gradient(90deg, #f58d1e 0 34%, transparent 34% 66%, #f58d1e 66% 100%);
+  }
+  .glass-screen:not(.playing):not(.paused) .gs-icon{ opacity:.45; }
+  .gs-title{
+    flex:1 1 auto; min-width:0;
+    font-size:6.9cqh; font-weight:700; line-height:1; letter-spacing:.02em;
+    color:#ff9a2e; text-transform:uppercase; white-space:nowrap; overflow:hidden;
+  }
+  /* NOW PLAYING line — right-aligned, glyphs y480-499, right x952 */
+  .gs-sub{
+    position:absolute; right:7.39cqw; top:17.5cqh;
+    font-size:4.45cqh; font-weight:500; line-height:1; letter-spacing:.02em;
+    color:#f58d1e; white-space:nowrap;
+  }
+  /* progress fill inside the extracted pill outline
+     (pill x274-958 y556-591 in image) */
+  .gs-prog{
+    position:absolute; left:8.37cqw; top:31.29cqh;
+    width:84.24cqw; height:5.95cqh;
+    touch-action:none; cursor:ew-resize;
+  }
+  .gs-prog::after{ content:""; position:absolute; left:0; right:0; top:-12px; bottom:-12px; }
+  .gs-prog i{
+    position:absolute; left:.55cqw; top:16%; bottom:16%;
+    width:calc(100% - 1.1cqw); display:block; border-radius:999px;
+    transform:scaleX(0); transform-origin:left center;
+    background:linear-gradient(180deg, #ffc06a 0%, #ff9a2e 55%, #f5820d 100%);
+    box-shadow:0 0 10px rgba(255,150,50,.8), 0 0 24px rgba(255,120,20,.4);
+  }
+  /* big elapsed | centre elapsed/total | big total — glyphs y612-646 */
+  .gs-times{
+    position:absolute; left:7.88cqw; right:7.39cqw; top:39.9cqh;
+    display:flex; align-items:baseline; justify-content:space-between; gap:3cqw;
+    white-space:nowrap;
+  }
+  .gs-big{ font-size:7.6cqh; font-weight:700; line-height:1; letter-spacing:.02em; color:#ff9a2e; }
+  .gs-centre{ font-size:4.75cqh; font-weight:500; letter-spacing:.02em; color:#f58d1e; }
+  /* SIGNAL | SPL — glyphs y680-703 */
+  .gs-sigline{
+    position:absolute; left:0; right:0; top:51.5cqh; text-align:center;
+    font-size:5.1cqh; font-weight:500; line-height:1; letter-spacing:.02em; color:#f58d1e;
+    white-space:nowrap;
+  }
+  .gs-sigline .sep{ color:rgba(255,160,60,.65); padding:0 .3em; }
+  /* segmented EQ — glyphs y729-834, x270-955 */
+  .gs-wavewrap{
+    position:absolute; left:7.88cqw; right:7.76cqw; top:60.7cqh; height:17.9cqh;
+  }
+  #gsWave{ position:absolute; inset:0; width:100%; height:100%; }
+  /* ORBIT | PWR | SR — glyphs y889-910, under the extracted rule */
+  .gs-foot{
+    position:absolute; left:0; right:0; top:87.1cqh; text-align:center;
+    font-size:4.95cqh; font-weight:500; line-height:1; letter-spacing:.02em;
+    color:#f58d1e; white-space:nowrap; overflow:hidden;
+  }
+  .gs-foot .sep{ color:rgba(255,160,60,.65); padding:0 .3em; }
+  /* extracted glare — ABOVE all live text/EQ (text behind glass) */
+  .gs-glare{ z-index:5; will-change:transform; }
+  @media (max-width:759px){
+    .bay .track{ padding-left:1.8cqw; padding-right:1.8cqw; }
+    .deck-foot{ gap:.8cqw; }
+    .deck-foot > span:first-child{ flex:none; }
+    .deck-foot > span:last-child{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .gs-in,.gs-lines{ transition:none; }
+  }
 </style>
 </head>
 <body>
@@ -771,14 +914,33 @@
   </header>
   <hr class="dash" />
 
-  <!-- radar viewport -->
-  <section class="radar-zone" aria-label="Radar viewport">
-    <div class="radar" id="radar">
-      <img class="radar-face" id="radarFace" src="003e2992f9.webp" alt="Radar viewport: a worn auditory scan scope with Earth at its centre" />
-      <canvas id="scopeFx" aria-hidden="true"></canvas>
-      <div class="reticle" id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="sweep" aria-hidden="true"></div>
-      <div class="radar-glass" id="radarGlass" aria-hidden="true"></div>
+  <!-- glass screen viewport — replaces the radar globe: width of
+       the grey top bar, height of the old globe, centred between
+       the dashed line and the TARGET line -->
+  <section class="radar-zone" aria-label="Glass screen viewport">
+    <div class="glass-screen" id="glassScreen">
+      <img class="gs-plate" src="9b565d2731.webp" alt="" aria-hidden="true" draggable="false" />
+      <img class="gs-lines" src="5d03a0d9ac.webp" alt="" aria-hidden="true" draggable="false" />
+      <div class="gs-display">
+        <div class="gs-in">
+          <div class="gs-titlerow">
+            <span class="gs-icon" aria-hidden="true"></span>
+            <div class="gs-title" id="gsTitle">REC ROOM</div>
+          </div>
+          <div class="gs-sub" id="gsSub">NOW PLAYING — SINGLE</div>
+          <div class="gs-prog" id="gsProg" aria-hidden="true"><i id="gsProgFill"></i></div>
+          <div class="gs-times">
+            <span class="gs-big" id="gsElapsed">00:00</span>
+            <span class="gs-centre" id="gsCentre">00:00 / 03:02</span>
+            <span class="gs-big" id="gsTotal">03:02</span>
+          </div>
+          <div class="gs-sigline">SIGNAL: <span id="gsSig">0%</span><span class="sep">|</span>SPL: <span id="gsSpl">--.-</span></div>
+          <div class="gs-wavewrap"><canvas id="gsWave" aria-hidden="true"></canvas></div>
+          <div class="gs-foot">ORBIT: <span id="gsOrbit">410KM</span><span class="sep">|</span>PWR: 28.4V<span class="sep">|</span>SR: 48KHZ</div>
+        </div>
+        <div class="gs-scan" aria-hidden="true"></div>
+      </div>
+      <img class="gs-glare" id="gsGlass" src="44f7043265.webp" alt="" aria-hidden="true" draggable="false" />
     </div>
     <p class="target" id="targetLine">TARGET: STANDBY — AWAITING INPUT</p>
     <div class="scanpill" id="scanPill">
@@ -972,7 +1134,7 @@
   </div>
 
   <footer class="deck-foot">
-    <span>MODE: <b>PLAY</b> | SAMPLE <b>48KHZ</b> | NO CLIP | SAFE</span>
+    <span>MODE: <b id="footMode">STANDBY</b> | SAMPLE <b>48KHZ</b> | NO CLIP | SAFE</span>
     <span>LOG: <b id="logCount">0001</b> — <b id="logMsg">PLAYBACK READY</b></span>
   </footer>
   <div id="toolbarHint">HIDE TOOLBAR</div>
@@ -1508,7 +1670,43 @@
 
   /* ---------- readouts ---------- */
   function fmt(s){ s = Math.max(0, Math.floor(s)); return Math.floor(s/60) + ":" + ("0" + (s%60)).slice(-2); }
-  var radar = $("#radar"), targetEl = $("#targetLine"), sigEl = $("#sigPct");
+  var radar = $("#glassScreen"), targetEl = $("#targetLine"), sigEl = $("#sigPct");
+  var gs = {
+    title: $("#gsTitle"), sub: $("#gsSub"),
+    sig: $("#gsSig"), spl: $("#gsSpl"), orbit: $("#gsOrbit"),
+    elapsed: $("#gsElapsed"), centre: $("#gsCentre"), total: $("#gsTotal"),
+    fill: $("#gsProgFill")
+  };
+  function fmt2(sec){
+    sec = Math.max(0, Math.floor(sec));
+    return ("0" + Math.floor(sec / 60)).slice(-2) + ":" + ("0" + (sec % 60)).slice(-2);
+  }
+  function fitGsTitle(){
+    var el = gs.title;
+    el.style.fontSize = "";
+    var size = parseFloat(window.getComputedStyle(el).fontSize) || 20;
+    while(el.scrollWidth > el.clientWidth && size > 13){
+      size -= 1;
+      el.style.fontSize = size + "px";
+    }
+  }
+  function syncScreen(){
+    var tr = tracks[cur];
+    radar.classList.toggle("paused", started && !playing && elapsed > 0);
+    if(gs.title._final !== tr.title){
+      var first = gs.title._final === undefined;
+      gs.title._final = tr.title;
+      gs.title.textContent = tr.title.toUpperCase();
+      fitGsTitle();
+      if(!first && started && !reduced) scrambleTo(gs.title, tr.title.toUpperCase(), 480);
+    }
+    var epName = tr.ep === "SINGLE" ? "SINGLE"
+      : tr.ep === "M" ? "EP.01 :: M" : "EP.02 :: MAXX";
+    gs.sub.textContent = (playing ? "NOW PLAYING"
+      : (started && elapsed > 0) ? "PAUSED"
+      : started ? "STOPPED" : "STANDBY")
+      + " — " + epName;
+  }
   function syncUI(){
     var tr = tracks[cur];
     var newTarget = !started ? "TARGET: STANDBY — AWAITING INPUT"
@@ -1528,7 +1726,15 @@
         { duration:380, easing:"cubic-bezier(.16,1,.3,1)" });
     }
     $("#lcdSeq").textContent = playing ? "PLAY" : (started && elapsed > 0 ? "PAUSE" : "STOP");
-    radar.classList.toggle("playing", playing && !reduced);
+    /* footer MODE follows the same state as SEQ, plus power/standby:
+       off never reads PLAY, standby before first play, then
+       PLAY / PAUSE / STOP exactly as SEQ shows */
+    $("#footMode").textContent = !powerOn ? "OFF"
+      : !started ? "STANDBY"
+      : playing ? "PLAY"
+      : (elapsed > 0 ? "PAUSE" : "STOP");
+    radar.classList.toggle("playing", playing);
+    syncScreen();
     $("#playBtn").classList.toggle("pressed", playing);
     $("#playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
     syncMediaSession();
@@ -1539,7 +1745,8 @@
         if(t.barsMoving){ t.barsMoving = false;
           t.bars.forEach(function(b){ b.style.transform = ""; }); }
       }
-      if(i === cur && started) t.statusEl.textContent = playing ? "PLAYING" : "PAUSED";
+      if(i === cur && started) t.statusEl.textContent = playing ? "PLAYING"
+        : (elapsed > 0 ? "PAUSED" : "STOPPED");
       else t.statusEl.textContent = t.baseStatus;
     });
     updateProgress();
@@ -1554,6 +1761,11 @@
        Rounding puts 100% on screen for the final stretch instead
        of flashing past it on auto-advance. */
     sigEl.textContent = (started ? Math.round(p * 100) : 0) + "%";
+    gs.sig.textContent = sigEl.textContent;
+    gs.elapsed.textContent = fmt2(elapsed);
+    gs.centre.textContent = fmt2(elapsed) + " / " + fmt2(tr.dur);
+    gs.total.textContent = fmt2(tr.dur);
+    gs.fill.style.transform = "scaleX(" + p.toFixed(4) + ")";
     $("#lcdTime").textContent = fmt(elapsed) + " / " + fmt(tr.dur);
     syncPositionState();
   }
@@ -1744,6 +1956,7 @@
   }
   tracks.forEach(function(tr, i){ attachScrub(tr.blocksEl, i); });
   attachScrub($("#scanPill"), null);
+  attachScrub($("#gsProg"), null);
   tracks.forEach(function(tr, i){
     tr.el.addEventListener("click", function(e){
       if(!powerOn) return;
@@ -1807,11 +2020,12 @@
     }
     if(now - lufsTextAt < 100) return;
     lufsTextAt = now;
-    if(lufsMs <= 1e-9){ lufsEl.textContent = "--.-"; return; }
+    if(lufsMs <= 1e-9){ lufsEl.textContent = "--.-"; gs.spl.textContent = "--.-"; return; }
     var lufs = -0.691 + 10 * Math.log10(lufsMs);
-    if(lufs < -60){ lufsEl.textContent = "--.-"; if(!playing) lufsMs = 0; return; }
+    if(lufs < -60){ lufsEl.textContent = "--.-"; gs.spl.textContent = "--.-"; if(!playing) lufsMs = 0; return; }
     var txt = lufs.toFixed(1);
     if(lufsEl.textContent !== txt) lufsEl.textContent = txt;
+    if(gs.spl.textContent !== txt) gs.spl.textContent = txt;
   }
 
   /* progress clock (synth tracks run on this clock; real files own theirs) */
@@ -1943,20 +2157,25 @@
     el._scr = requestAnimationFrame(frame);
   }
 
-  /* --- target-lock reticle --- */
-  var reticle = $("#reticle");
+  /* --- target-lock: the glass screen flashes its frame --- */
   function reticleLock(){
-    if(reduced || !reticle.animate) return;
-    reticle.animate([
-      { opacity:0, transform:"translate(-50%,-50%) scale(1.45) rotate(6deg)" },
-      { opacity:1, transform:"translate(-50%,-50%) scale(1) rotate(0deg)", offset:.38 },
-      { opacity:1, transform:"translate(-50%,-50%) scale(1) rotate(0deg)", offset:.72 },
-      { opacity:0, transform:"translate(-50%,-50%) scale(.96) rotate(0deg)" }
-    ], { duration:1150, easing:EXPO });
+    if(reduced || !radar.animate) return;
+    radar.animate([
+      { filter:"brightness(1.65)" },
+      { filter:"brightness(1)" }
+    ], { duration:520, easing:EXPO });
   }
 
+  /* --- live EQ bars inside each row's block meter --- */
+  tracks.forEach(function(tr){
+    var eq = document.createElement("span"); eq.className = "eq"; eq.setAttribute("aria-hidden","true");
+    tr.eqBars = [];
+    for(var i = 0; i < 26; i++){ var b = document.createElement("i"); eq.appendChild(b); tr.eqBars.push(b); }
+    tr.blocksEl.appendChild(eq);
+  });
+
   /* --- living scope canvas --- */
-  var scope = $("#scopeFx"), sctx = scope.getContext("2d");
+  var scope = $("#gsWave"), sctx = scope.getContext("2d");
   var scopeW = 0, scopeH = 0, sweepA = -Math.PI / 2, ripples = [];
   var particles = [];
   for(var pi = 0; pi < 80; pi++) particles.push({
@@ -1966,11 +2185,12 @@
   });
   function sizeScope(){
     var dpr = Math.min(2, window.devicePixelRatio || 1);
-    var rect = radar.getBoundingClientRect();
+    var rect = scope.getBoundingClientRect();
     scopeW = Math.max(2, Math.round(rect.width * dpr));
     scopeH = Math.max(2, Math.round(rect.height * dpr));
     if(scope.width !== scopeW || scope.height !== scopeH){ scope.width = scopeW; scope.height = scopeH; }
-    if(reduced) drawScope(0, 0);
+    fitGsTitle();
+    if(reduced) drawGsWave(0, 0);
   }
   if(window.ResizeObserver) new ResizeObserver(sizeScope).observe(radar);
   window.addEventListener("resize", sizeScope);
@@ -1978,7 +2198,7 @@
   /* --- parallax tilt (spring-damped) --- */
   var tilt = { x:0, y:0, vx:0, vy:0, tx:0, ty:0 };
   var panel = $("#panel"), sheen = $("#panelSheen"),
-      radarGlass = $("#radarGlass");
+      radarGlass = $("#gsGlass");
   function clamp1(v){ return Math.max(-1, Math.min(1, v)); }
   if(!reduced){
     panel.addEventListener("pointermove", function(e){
@@ -2006,78 +2226,57 @@
   function applyTilt(){
     /* globe stays pixel-static: only the glass shine and the panel
        sheen travel with tilt (reticle stays locked on the Earth) */
-    radarGlass.style.transform = "translate3d(" + (-tilt.x * 10).toFixed(2) + "px," + (-tilt.y * 8).toFixed(2) + "px,0) scale(1.25)";
+    radarGlass.style.transform = "translate3d(" + (-tilt.x * 3).toFixed(2) + "px," + (-tilt.y * 2).toFixed(2) + "px,0)";
     var mag = Math.min(1, Math.sqrt(tilt.x * tilt.x + tilt.y * tilt.y));
     sheen.style.setProperty("--mx", (50 + tilt.x * 36) + "%");
     sheen.style.setProperty("--my", (32 + tilt.y * 30) + "%");
     sheen.style.opacity = (powerOn ? mag * .85 : 0).toFixed(3);
   }
 
-  function drawScope(now, dt){
+  /* orange EQ bars like the image: thin solid bars, tallest
+     near the centre, dancing on the simulated beat pulse */
+  function drawGsWave(now, dt){
     if(!scopeW) return;
-    if(!powerOn){ sctx.clearRect(0, 0, scopeW, scopeH); return; }
-    var W = scopeW, H = scopeH, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2;
+    var W = scopeW, H = scopeH;
     sctx.clearRect(0, 0, W, H);
-    sctx.save();
-    sctx.beginPath(); sctx.arc(cx, cy, R, 0, Math.PI * 2); sctx.clip();
-
-    /* Earth glow — fixed centre, fixed size, fixed strength: the
-       globe never pulses, scales or drifts with the audio */
-    var glow = sctx.createRadialGradient(cx, cy, 0, cx, cy, R * .40);
-    glow.addColorStop(0, "rgba(140,205,255,.16)");
-    glow.addColorStop(.55, "rgba(110,220,180,.07)");
-    glow.addColorStop(1, "rgba(110,220,180,0)");
-    sctx.fillStyle = glow;
-    sctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-    /* particle starfield — slow drift, mid parallax layer */
-    var px = tilt.x * R * .025, py = tilt.y * R * .02;
-    for(var i = 0; i < particles.length; i++){
-      var p = particles[i];
-      if(!reduced) p.a += dt * p.drift * (1 + level * 2.2);
-      var tw = .35 + .65 * (0.5 + 0.5 * Math.sin(now * .0011 + p.tw));
-      sctx.fillStyle = "rgba(190,232,205," + (tw * (.22 + level * .5)).toFixed(3) + ")";
-      sctx.beginPath();
-      sctx.arc(cx + px + Math.cos(p.a) * p.r * R, cy + py + Math.sin(p.a) * p.r * R,
-               p.s * (W / 300) * (1 + level * .7), 0, Math.PI * 2);
-      sctx.fill();
+    if(!powerOn) return;
+    var dpr = window.devicePixelRatio || 1;
+    /* amber image EQ: ~64 segmented pixel bars across the content
+       width, centre-peaked, each bar a stack of lit segments */
+    var bars = 64;
+    var step = W / bars;
+    var bw = Math.max(1.4, step * .62);
+    var base = H * .995, maxH = H * .995;
+    var segH = Math.max(2.2, H * .045), segGap = Math.max(1, H * .016);
+    for(var i = 0; i < bars; i++){
+      var f = i / (bars - 1);
+      var env = .30 + .70 * Math.exp(-Math.pow((f - .52) / .30, 2));
+      var seed = Math.sin(i * 127.1 + cur * 311.7) * 43758.5453;
+      var rnd = seed - Math.floor(seed);
+      var v;
+      if(playing){
+        var wob = .5 + .5 * Math.sin(now * .0075 + i * 1.71)
+                * Math.sin(now * .0023 + i * .37);
+        v = env * (.58 + .72 * bassLevel + .38 * wob * (.35 + .65 * rnd));
+      } else {
+        v = env * (.07 + .03 * (0.5 + 0.5 * Math.sin(now * .0011 + i * .55)));
+      }
+      v = Math.max(.035, Math.min(1, v));
+      var h = v * maxH;
+      var x = i * step + (step - bw) / 2;
+      var grad = sctx.createLinearGradient(0, base - h, 0, base);
+      grad.addColorStop(0, "rgba(255,162,64,.98)");
+      grad.addColorStop(1, "rgba(238,118,10,.96)");
+      sctx.fillStyle = grad;
+      sctx.shadowColor = "rgba(255,138,30,.7)";
+      sctx.shadowBlur = dpr * 3;
+      for(var y = base - segH; y > base - h - segH; y -= segH + segGap){
+        sctx.fillRect(x, Math.max(y, base - h), bw, Math.min(segH, y + segH - (base - h)));
+      }
     }
-
-    /* audio-reactive rings */
-    var ringBase = [.30, .46, .62, .78];
-    for(var ri = 0; ri < ringBase.length; ri++){
-      var rr = R * ringBase[ri] * (1 + level * .045 * (ri + 1) / 2);
-      sctx.strokeStyle = "rgba(150,225,185," + (.045 + level * .30 * (1 - ri / 6)).toFixed(3) + ")";
-      sctx.lineWidth = Math.max(1, R * .006);
-      sctx.beginPath(); sctx.arc(cx, cy, rr, 0, Math.PI * 2); sctx.stroke();
-    }
-    /* beat ripples expanding from the Earth */
-    for(var qi = ripples.length - 1; qi >= 0; qi--){
-      var q = ripples[qi]; q.r += dt * R * .85; q.a -= dt * .85;
-      if(q.a <= 0 || q.r > R * .98){ ripples.splice(qi, 1); continue; }
-      sctx.strokeStyle = "rgba(170,240,200," + (q.a * .55).toFixed(3) + ")";
-      sctx.lineWidth = Math.max(1, R * .009);
-      sctx.beginPath(); sctx.arc(cx, cy, q.r, 0, Math.PI * 2); sctx.stroke();
-    }
-
-    /* phosphor sweep with trail — brightens with the music */
-    var bootBoost = (now < bootSweepEnd) ? .30 : 0;
-    var sweepAlpha = playing ? .14 + level * .42 : .05 + bootBoost;
-    var trail = 44, span = 1.25;
-    for(var si = 0; si < trail; si++){
-      var a0 = sweepA - span * (si / trail), a1 = sweepA - span * ((si + 1) / trail);
-      var fade = Math.pow(1 - si / trail, 2);
-      sctx.fillStyle = "rgba(150,228,190," + (sweepAlpha * fade).toFixed(3) + ")";
-      sctx.beginPath(); sctx.moveTo(cx, cy);
-      sctx.arc(cx, cy, R * .985, a1, a0); sctx.closePath(); sctx.fill();
-    }
-    sctx.strokeStyle = "rgba(200,250,220," + Math.min(1, sweepAlpha * 2.4).toFixed(3) + ")";
-    sctx.lineWidth = Math.max(1, R * .007);
-    sctx.beginPath(); sctx.moveTo(cx, cy);
-    sctx.lineTo(cx + Math.cos(sweepA) * R * .985, cy + Math.sin(sweepA) * R * .985); sctx.stroke();
-
-    sctx.restore();
+    sctx.shadowBlur = 0;
   }
+
 
   /* --- bay reveals: rows rise in as they enter, once each.
          Rows start inside collapsed EPs, so this fires when an
@@ -2148,21 +2347,21 @@
       d.style.transformOrigin = "left center";
       anim(d, [{ opacity:0, transform:"scaleX(0)" }, { opacity:1, transform:"scaleX(1)" }], 560, 200 + i * 420);
     });
-    anim(radar, [{ opacity:0, transform:"scale(.93)" }, { opacity:1, transform:"scale(1.015)", offset:.72 },
-                 { opacity:1, transform:"scale(1)" }], 680, 170);
+    anim(radar, [{ opacity:0, transform:"translateY(14px) scale(.985)" },
+                 { opacity:1, transform:"none" }], 680, 170);
     anim(targetEl, [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 500, 430);
     anim($(".scanpill"), [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 500, 510);
     $$(".tport").forEach(function(tp, i){
-      anim(tp, [{ opacity:0, transform:"translateY(16px) scale(.55)" },
+      anim(tp, [{ opacity:.25, transform:"translateY(16px) scale(.55)" },
                 { opacity:1, transform:"translateY(-3px) scale(1.09)", offset:.68 },
                 { opacity:1, transform:"none" }], 480, 560 + i * 62, SPRING);
     });
     anim($(".tl-head"), [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 700);
     $$(".ep-head").forEach(function(h, i){
-      anim(h, [{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 760 + i * 70);
+      anim(h, [{ opacity:.25, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], 480, 760 + i * 70);
     });
-    anim($(".lcd"), [{ opacity:0 }, { opacity:1, offset:.25 }, { opacity:.25, offset:.42 },
-                      { opacity:1, offset:.6 }, { opacity:.5, offset:.76 }, { opacity:1 }], 460, 920, "steps(1,end)");
+    anim($(".lcd"), [{ opacity:.3 }, { opacity:1, offset:.25 }, { opacity:.45, offset:.42 },
+                      { opacity:1, offset:.6 }, { opacity:.6, offset:.76 }, { opacity:1 }], 460, 920, "steps(1,end)");
     anim($(".deck-foot"), [{ opacity:0 }, { opacity:1 }], 520, 1010);
     setTimeout(reticleLock, 780);
   }
@@ -2190,7 +2389,7 @@
         paintBars(t, 0);
         t.meterEl.textContent = t.idleMeter;
       });
-      lufsMs = 0; lufsEl.textContent = "--.-";
+      lufsMs = 0; lufsEl.textContent = "--.-"; gs.spl.textContent = "--.-";
       /* power cycle folds every EP back to its line, bay rewound */
       epGroups.forEach(function(g){ setEpOpen(g, false, { instant:true, silent:true }); });
       bay.scrollTop = 0;
@@ -2215,7 +2414,16 @@
   }
   powerBtn.addEventListener("click", function(){ setPower(!powerOn); });
 
-  /* --- main motion loop: level, tilt spring, scope, EQ --- */
+  /* --- orbital telemetry drift for the glass screen --- */
+  var teleAt = 0;
+  function updateTelemetry(now){
+    if(now - teleAt < 400) return;
+    teleAt = now;
+    var t = now / 1000;
+    gs.orbit.textContent = Math.round(410 + 2.4 * Math.sin(t / 47) + .5 * Math.sin(t / 3.7)) + "KM";
+  }
+
+  /* --- main motion loop: level, tilt spring, screen, EQ --- */
   var lastFrame = performance.now();
   function motionLoop(now){
     requestAnimationFrame(motionLoop);
@@ -2272,7 +2480,8 @@
     if(Math.abs(tilt.x) > .0005 || Math.abs(tilt.y) > .0005 ||
        Math.abs(tilt.vx) > .001 || Math.abs(tilt.vy) > .001) applyTilt();
 
-    drawScope(now, dt);
+    drawGsWave(now, dt);
+    updateTelemetry(now);
 
     /* the playing row's bars move with the level around their
        envelope heights. Colour is NOT touched here: light grey
@@ -2298,7 +2507,7 @@
   sizeScope();
   boot();
   if(!reduced) requestAnimationFrame(motionLoop);
-  else drawScope(0, 0);
+  else drawGsWave(0, 0);
 
   syncUI();
 })();
@@ -2333,7 +2542,7 @@
     /* finger-scrub surfaces: kill the pan here so the bay can
        never steal a horizontal slide through the song (the
        pointer events that drive the scrub are unaffected) */
-    if(t && t.closest && t.closest(".scanpill, .track.active .blocks")){
+    if(t && t.closest && t.closest(".scanpill, .track.active .blocks, .gs-prog")){
       e.preventDefault();
       return;
     }
