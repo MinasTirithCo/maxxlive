@@ -402,6 +402,25 @@
   .lcd-track .lm{ color:#9aa39b; }
   .lcd-seq{ border-left:1px solid rgba(255,255,255,.16); }
   .lcd-seq b{ font-weight:800; color:#fff; }
+  /* VOL slot by pointer type (script toggles .coarse via
+     matchMedia("(pointer:coarse)")): fine pointer keeps the
+     volume slider; coarse/touch — where iOS locks element volume
+     to the hardware buttons — swaps slider + % for a mute toggle
+     in the exact same slot width (slider 76px + gap 9px + %),
+     so the track title and SEQ readouts never shift. The toggle
+     fills the LCD height for a real thumb target. */
+  .lcd-mute{ display:none; }
+  .lcd-vol.coarse{ padding-top:0; padding-bottom:0; }
+  .lcd-vol.coarse #vol,.lcd-vol.coarse #volPct{ display:none; }
+  .lcd-vol.coarse .lcd-mute{
+    display:flex; align-items:center; justify-content:center;
+    align-self:stretch; flex:none;
+    width:calc(85px + 4ch);
+    padding:0; color:#fff; font-weight:800; letter-spacing:inherit;
+    text-align:center; touch-action:manipulation; cursor:pointer;
+  }
+  .lcd-mute[aria-pressed="true"]{ color:var(--orange); }
+  .lcd-mute:focus-visible{ outline:1px solid rgba(255,255,255,.7); outline-offset:-3px; }
   /* The native <audio> stays rendered in the LCD with its controls
      attribute (iOS lock-screen playback), but its control UI is
      never shown — SEQ: PLAY is the readout. iOS ignores the 2x2px
@@ -575,6 +594,9 @@
     .lcd-in{ min-height:0; height:9.02cqw; font-size:2.5cqw; letter-spacing:.08em; }
     .lcd-cell{ padding:1.37cqw 2.6cqw; gap:1.8cqw; }
     .lcd input[type="range"]{ width:13cqw; }
+    /* mute toggle takes the slider's slot: 13cqw + gap + "62%" */
+    .lcd-vol.coarse{ padding-top:0; padding-bottom:0; }
+    .lcd-vol.coarse .lcd-mute{ width:calc(14.8cqw + 3ch); }
 
     /* footer — one line each side, baseline ~96.5%H, clear of screws */
     .deck-foot{
@@ -1128,6 +1150,7 @@
         <span>VOL</span>
         <input type="range" id="vol" min="0" max="100" step="1" value="62" aria-label="Volume" />
         <span id="volPct">62%</span>
+        <button class="lcd-mute" id="muteBtn" type="button" aria-label="Mute" aria-pressed="false">ON</button>
       </div>
       <div class="lcd-cell lcd-track">
         <span class="lt" id="lcdTitle">STANDBY</span>
@@ -1150,6 +1173,11 @@
   var $ = function(s, c){ return (c||document).querySelector(s); };
   var $$ = function(s, c){ return Array.prototype.slice.call((c||document).querySelectorAll(s)); };
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* coarse pointer = touch: the VOL slot is a mute toggle there
+     (iOS locks element volume to the hardware buttons); fine
+     pointer keeps the volume slider. Live query, so connecting
+     a mouse/trackpad swaps the slot back. */
+  var coarsePointer = window.matchMedia("(pointer:coarse)");
   /* deck power state — the side button toggles it (see setPower) */
   var powerOn = true;
 
@@ -1204,6 +1232,7 @@
   var cur = 0, playing = false, started = false, elapsed = 0, lastTs = null;
   var scrubbing = false, suppressClickUntil = 0;
   var vol = 62;
+  var muted = false; /* coarse-pointer mute toggle state */
 
   /* Precomputed loudness envelopes, one per real track: RMS level
      in 200 equal segments across the file, computed from the MP3s
@@ -1383,10 +1412,11 @@
     }catch(e){}
   }
   claimPlaybackSession();
-  /* never write audioEl.volume / muted=true: iOS locks element
-     volume to the hardware buttons, and a muted or zero-volume
-     element is not eligible for lock-screen playback. The VOL
-     slider drives the synth engine + SPL envelope scaling only. */
+  /* Element volume is written only on fine-pointer (desktop)
+     devices, where it works; on touch iOS locks it to the
+     hardware buttons, so the VOL slot is a mute toggle instead
+     and only audioEl.muted is ever written there. Starts
+     unmuted so the element is lock-screen eligible. */
   audioEl.muted = false;
   /* pitch is locked: rate 1.0 forever, nothing in this deck may
      modulate playbackRate or detune. defaultPlaybackRate covers
@@ -1793,7 +1823,7 @@
     if(isReal(tr)){
       closeSynth(); /* no AudioContext exists in a real-track session */
       lockRate();
-      audioEl.muted = false;
+      audioEl.muted = muted; /* preserve the toggle across tracks */
       /* plain native playback: set the same-origin file and play()
          synchronously in this tap/ended/handler call — no await,
          no fetch, no decode, no load() reset before it */
@@ -2062,14 +2092,43 @@
     if(playing || lufsMs > 0) updateLufs(performance.now());
   }, 100);
 
-  /* ---------- volume ---------- */
+  /* ---------- volume / mute ---------- */
   var volEl = $("#vol");
+  var muteBtn = $("#muteBtn");
+  function syncMute(){
+    muteBtn.textContent = muted ? "MUTED" : "ON";
+    muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+    muteBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+  }
+  /* coarse pointer shows the mute toggle in the VOL slot, fine
+     pointer the slider. On fine pointer the slider also drives
+     the element's real volume; on coarse, element volume is
+     left to the hardware buttons (a desktop-set 0 is restored
+     so ON is actually audible where volume is writable). */
+  function applyVolMode(){
+    $(".lcd-vol").classList.toggle("coarse", coarsePointer.matches);
+    if(!coarsePointer.matches) audioEl.volume = vol / 100;
+    else if(audioEl.volume === 0) audioEl.volume = 1;
+  }
+  applyVolMode();
+  syncMute();
+  if(coarsePointer.addEventListener) coarsePointer.addEventListener("change", applyVolMode);
+  else if(coarsePointer.addListener) coarsePointer.addListener(applyVolMode);
+  /* Mute flips ONLY the element's muted flag: playback keeps
+     running, the SPL envelope keeps reading, and the media
+     session / lock-screen transport are untouched. */
+  muteBtn.addEventListener("click", function(){
+    if(!powerOn) return;
+    muted = !muted;
+    audioEl.muted = muted;
+    syncMute();
+    log(muted ? "VOL MUTED" : "VOL ON");
+  });
   volEl.addEventListener("input", function(){
     if(!powerOn) return;
     vol = parseInt(volEl.value, 10) || 0;
-    /* element volume is never written (iOS: hardware buttons own
-       it; a zero/muted element loses lock-screen eligibility) —
-       the slider drives the synth master + SPL envelope only */
+    if(muted){ muted = false; audioEl.muted = false; syncMute(); }
+    if(!coarsePointer.matches) audioEl.volume = vol / 100;
     if(master) master.gain.value = (vol / 100) * 0.8;
     $("#volPct").textContent = vol + "%";
     log("VOL " + vol + "%");
