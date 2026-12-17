@@ -290,8 +290,12 @@
   }
   .ep-group{ margin-top:20px; }
   .ep-group:first-of-type{ margin-top:12px; }
-  /* REC ROOM single row at the top of the bay */
-  .track.single{ margin-top:12px; }
+  /* REC ROOM single row at the top of the bay — cover thumbnail
+     (same .ep-thumb treatment as the EP heads) beside the title
+     line + EQ bars; the thumb is shorter than the two lines, so
+     the row height does not change */
+  .track.single{ margin-top:12px; display:flex; align-items:center; gap:12px; }
+  .single-main{ flex:1 1 auto; min-width:0; display:block; }
   .track.single + .ep-group{ margin-top:20px; } /* same gap as EP to EP */
   /* EP header line is the toggle: whole line is the tap target,
      tracklist stays hidden until it is tapped (arrow > becomes v) */
@@ -573,7 +577,7 @@
     .tl-head{ margin:3.33cqw 0 0; font-size:3.6cqw; letter-spacing:.12em; line-height:1.3; }
     .ep-group{ margin-top:3.53cqw; }
     .ep-group:first-of-type{ margin-top:1.76cqw; }
-    .track.single{ margin-top:1.76cqw; }
+    .track.single{ margin-top:1.76cqw; gap:2.8cqw; }
     .track.single + .ep-group{ margin-top:3.53cqw; }
     .ep-head{ font-size:2.4cqw; letter-spacing:.05em; gap:2.8cqw; flex-wrap:nowrap; white-space:nowrap; }
     .ep-thumb{ width:6.8cqw; height:6.8cqw; }
@@ -1015,8 +1019,11 @@
        EPs; a plain track row (no EP line to unfold), first in the
        play sequence: REC ROOM, then EP.01 M, then EP.02 MAXX. -->
   <button class="track single" type="button" data-title="REC ROOM" data-ep="SINGLE" data-dur="182" data-src="3bce91a2e3.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
-    <span class="tline"><span class="no">01.</span><span class="tt">REC ROOM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">3:02</span><span class="st">STATUS: <b>OK</b></span></span>
-    <span class="blocks" aria-hidden="true"></span>
+    <img class="ep-thumb" src="0429d7d826.jpg" alt="REC ROOM cover artwork" />
+    <span class="single-main">
+      <span class="tline"><span class="no">01.</span><span class="tt">REC ROOM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">3:02</span><span class="st">STATUS: <b>OK</b></span></span>
+      <span class="blocks" aria-hidden="true"></span>
+    </span>
   </button>
 
   <section class="ep-group" aria-label="EP 01 — M">
@@ -1592,11 +1599,12 @@
          this is a background music session (lock-screen player,
          keeps playing when locked) from what is registered at
          play time. Artwork needs an absolute URL and truthful
-         sizes (the EP covers are 500x500) or iOS drops the
+         sizes (the covers are 500x500) or iOS drops the
          Now Playing entry. */
       if(msTitle !== tr.title){
         msTitle = tr.title;
-        var art = tr.ep === "M" ? "0428b750d7.jpg"
+        var art = tr.ep === "SINGLE" ? "0429d7d826.jpg"
+          : tr.ep === "M" ? "0428b750d7.jpg"
           : tr.ep === "RATED M" ? "6056cfbdae.jpg" : "023c5dfab2.jpg";
         navigator.mediaSession.metadata = new MediaMetadata({
           title: tr.title, artist: "MAXX", album: tr.ep,
