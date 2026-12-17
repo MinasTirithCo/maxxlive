@@ -917,6 +917,55 @@
   @media (prefers-reduced-motion: reduce){
     .gs-in,.gs-lines{ transition:none; }
   }
+
+  /* ============================================================
+     ARTWORK LIGHTBOX — tap a cover thumbnail and the artwork
+     pops up large in the centre over the darkened deck; tap
+     anywhere (background or artwork) and it goes away.
+     Fixed overlay, so no layout shift and the scroll lock is
+     untouched; playback keeps running underneath.
+  ============================================================ */
+  .ep-thumb{ cursor:zoom-in; transition:filter .18s ease, transform .18s ease; }
+  .ep-thumb:hover{ filter:brightness(1.08); }
+  .ep-thumb:active{ transform:scale(.94); }
+  .art-lightbox{
+    position:fixed; inset:0; z-index:50;
+    display:grid; place-items:center;
+    padding:24px 24px max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 24px);
+    background:rgba(0,0,0,.82);
+    -webkit-backdrop-filter:blur(7px) saturate(.75);
+            backdrop-filter:blur(7px) saturate(.75);
+    touch-action:pinch-zoom; overscroll-behavior:none;
+    cursor:zoom-out;
+    opacity:0; transition:opacity .26s ease;
+  }
+  .art-lightbox[hidden]{ display:none; }
+  .art-lightbox.open{ opacity:1; }
+  .art-lb-fig{
+    margin:0; text-align:center; pointer-events:none;
+    transform:scale(.92) translateY(8px);
+    transition:transform .3s cubic-bezier(.16,1,.3,1);
+  }
+  .art-lightbox.open .art-lb-fig{ transform:none; }
+  .art-lb-img{
+    /* covers are 500x500 native — never upscale past that */
+    width:min(88vw, 68dvh, 500px); height:auto; aspect-ratio:1;
+    object-fit:cover; margin:0 auto;
+    border:1px solid rgba(255,255,255,.28);
+    box-shadow:0 30px 80px rgba(0,0,0,.75), 0 4px 18px rgba(0,0,0,.6);
+    user-select:none; -webkit-user-drag:none;
+  }
+  .art-lb-cap{
+    margin-top:16px;
+    font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size:11px; font-weight:700; letter-spacing:.22em;
+    padding-left:.22em; /* balances trailing letter-spacing */
+    color:#e8eaeb; text-transform:uppercase; white-space:nowrap;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .ep-thumb,.art-lightbox,.art-lb-fig{ transition:none; }
+    .art-lb-fig{ transform:none; }
+  }
 </style>
 </head>
 <body>
@@ -1019,7 +1068,7 @@
        EPs; a plain track row (no EP line to unfold), first in the
        play sequence: REC ROOM, then EP.01 M, then EP.02 MAXX. -->
   <button class="track single" type="button" data-title="REC ROOM" data-ep="SINGLE" data-dur="182" data-src="3bce91a2e3.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
-    <img class="ep-thumb" src="0429d7d826.jpg" alt="REC ROOM cover artwork" />
+    <img class="ep-thumb" src="0429d7d826.jpg" alt="REC ROOM cover artwork" data-caption="&gt; REC ROOM :: SINGLE" />
     <span class="single-main">
       <span class="tline"><span class="no">01.</span><span class="tt">REC ROOM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">3:02</span><span class="st">STATUS: <b>OK</b></span></span>
       <span class="blocks" aria-hidden="true"></span>
@@ -1028,7 +1077,7 @@
 
   <section class="ep-group" aria-label="EP 01 — M">
     <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep1" aria-label="EP.01 M, 5 tracks">
-      <img class="ep-thumb" src="0428b750d7.jpg" alt="" />
+      <img class="ep-thumb" src="0428b750d7.jpg" alt="" data-caption="&gt; EP.01 :: M" />
       <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.01 :: M — 5 TRACKS</span>
     </button>
     <div class="tracks" id="tracks-ep1" hidden>
@@ -1057,7 +1106,7 @@
 
   <section class="ep-group" aria-label="EP 02 — Maxx">
     <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep2" aria-label="EP.02 MAXX, 6 tracks">
-      <img class="ep-thumb" src="023c5dfab2.jpg" alt="" />
+      <img class="ep-thumb" src="023c5dfab2.jpg" alt="" data-caption="&gt; EP.02 :: MAXX" />
       <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.02 :: MAXX — 6 TRACKS</span>
     </button>
     <div class="tracks" id="tracks-ep2" hidden>
@@ -1172,6 +1221,15 @@
     <span>LOG: <b id="logCount">0001</b> — <b id="logMsg">PLAYBACK READY</b></span>
   </footer>
   <div id="toolbarHint">HIDE TOOLBAR</div>
+</div>
+
+<!-- artwork lightbox: cover large in the centre over the darkened
+     deck; tap anywhere to dismiss. Playback continues underneath. -->
+<div class="art-lightbox" id="artLightbox" hidden role="dialog" aria-modal="true" aria-label="Cover artwork" tabindex="-1">
+  <figure class="art-lb-fig">
+    <img class="art-lb-img" id="artLbImg" alt="" draggable="false" />
+    <figcaption class="art-lb-cap" id="artLbCap"></figcaption>
+  </figure>
 </div>
 
 <script>
@@ -2689,6 +2747,70 @@
   window.addEventListener("resize", check);
   window.addEventListener("orientationchange", check);
   if(window.visualViewport) window.visualViewport.addEventListener("resize", check);
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  /* ARTWORK LIGHTBOX — tapping a cover thumbnail pops that cover
+     large in the centre over the darkened deck; tapping the
+     background (or the artwork again) dismisses it. The thumb
+     tap is stopped here so it never reaches the button around
+     it: no track play/pause from the REC ROOM row, no EP
+     collapse/expand from an EP head. Playback, the bay scroll
+     position and the page scroll lock are all untouched. */
+  var box = document.getElementById("artLightbox");
+  var img = document.getElementById("artLbImg");
+  var cap = document.getElementById("artLbCap");
+  if(!box || !img || !cap) return;
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var open = false, closeTimer = null, lastFocus = null;
+
+  function show(thumb){
+    if(closeTimer){ clearTimeout(closeTimer); closeTimer = null; }
+    img.src = thumb.getAttribute("src");
+    img.alt = thumb.alt || "";
+    cap.textContent = thumb.getAttribute("data-caption") || "";
+    box.setAttribute("aria-label", thumb.alt ||
+      ((cap.textContent.replace(/^>\s*/, "") || "Cover") + " cover artwork"));
+    if(!open){
+      open = true;
+      lastFocus = document.activeElement;
+      box.hidden = false;
+      /* next frame, so the fade/scale transition actually runs */
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){ if(open) box.classList.add("open"); });
+      });
+      try{ box.focus({ preventScroll:true }); }catch(e){ box.focus(); }
+    }
+  }
+  function hide(){
+    if(!open) return;
+    open = false;
+    box.classList.remove("open");
+    closeTimer = setTimeout(function(){
+      closeTimer = null;
+      if(!open) box.hidden = true;
+    }, reduced ? 0 : 280);
+    if(lastFocus && lastFocus.focus){
+      try{ lastFocus.focus({ preventScroll:true }); }catch(e){}
+    }
+    lastFocus = null;
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".ep-thumb"), function(thumb){
+    thumb.addEventListener("click", function(e){
+      e.preventDefault();
+      e.stopPropagation(); /* never play the track / toggle the EP */
+      show(thumb);
+    });
+  });
+  /* tap background or artwork: figure is pointer-events:none, so
+     every tap lands on the overlay itself and dismisses */
+  box.addEventListener("click", hide);
+  document.addEventListener("keydown", function(e){
+    if(open && (e.key === "Escape" || e.key === "Esc")) hide();
+  });
 })();
 </script>
 </body>
