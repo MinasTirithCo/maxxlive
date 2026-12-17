@@ -931,7 +931,7 @@
   .art-lightbox{
     position:fixed; inset:0; z-index:50;
     display:grid; place-items:center;
-    padding:24px 24px max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 24px);
+    padding:24px 4vw max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 24px);
     background:rgba(0,0,0,.82);
     -webkit-backdrop-filter:blur(7px) saturate(.75);
             backdrop-filter:blur(7px) saturate(.75);
@@ -948,9 +948,12 @@
   }
   .art-lightbox.open .art-lb-fig{ transform:none; }
   .art-lb-img{
-    /* covers are 500x500 native — never upscale past that */
-    width:min(88vw, 68dvh, 500px); height:auto; aspect-ratio:1;
-    object-fit:cover; margin:0 auto;
+    /* JS fits this to the source file's native pixels (rendered
+       device pixels never exceed the file's own), so the artwork
+       is never upscaled into blur; this width is only the
+       pre-fit fallback. Natural aspect, no crop, no stretch. */
+    display:block; width:min(88vw, 68dvh); height:auto;
+    object-fit:contain; margin:0 auto;
     border:1px solid rgba(255,255,255,.28);
     box-shadow:0 30px 80px rgba(0,0,0,.75), 0 4px 18px rgba(0,0,0,.6);
     user-select:none; -webkit-user-drag:none;
@@ -1068,7 +1071,7 @@
        EPs; a plain track row (no EP line to unfold), first in the
        play sequence: REC ROOM, then EP.01 M, then EP.02 MAXX. -->
   <button class="track single" type="button" data-title="REC ROOM" data-ep="SINGLE" data-dur="182" data-src="3bce91a2e3.mp3" data-root="55.00" data-bpm="140" data-wave="sawtooth">
-    <img class="ep-thumb" src="0429d7d826.jpg" alt="REC ROOM cover artwork" data-caption="&gt; REC ROOM :: SINGLE" />
+    <img class="ep-thumb" src="0429d7d826.jpg" alt="REC ROOM cover artwork" data-caption="&gt; REC ROOM :: SINGLE" data-full="7ca7c1ef31.webp" data-native="1254x1254" />
     <span class="single-main">
       <span class="tline"><span class="no">01.</span><span class="tt">REC ROOM</span><span class="tagw">— FULL</span><span class="meter">[■·········]</span><span class="dur">3:02</span><span class="st">STATUS: <b>OK</b></span></span>
       <span class="blocks" aria-hidden="true"></span>
@@ -1077,7 +1080,7 @@
 
   <section class="ep-group" aria-label="EP 01 — M">
     <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep1" aria-label="EP.01 M, 5 tracks">
-      <img class="ep-thumb" src="0428b750d7.jpg" alt="" data-caption="&gt; EP.01 :: M" />
+      <img class="ep-thumb" src="0428b750d7.jpg" alt="" data-caption="&gt; EP.01 :: M" data-native="500x500" />
       <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.01 :: M — 5 TRACKS</span>
     </button>
     <div class="tracks" id="tracks-ep1" hidden>
@@ -1106,7 +1109,7 @@
 
   <section class="ep-group" aria-label="EP 02 — Maxx">
     <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep2" aria-label="EP.02 MAXX, 6 tracks">
-      <img class="ep-thumb" src="023c5dfab2.jpg" alt="" data-caption="&gt; EP.02 :: MAXX" />
+      <img class="ep-thumb" src="023c5dfab2.jpg" alt="" data-caption="&gt; EP.02 :: MAXX" data-native="500x500" />
       <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.02 :: MAXX — 6 TRACKS</span>
     </button>
     <div class="tracks" id="tracks-ep2" hidden>
@@ -1143,7 +1146,7 @@
   <!--
   <section class="ep-group" aria-label="EP 03 — Rated M">
     <button class="ep-head" type="button" aria-expanded="false" aria-controls="tracks-ep3" aria-label="EP.03 Rated M, 8 tracks">
-      <img class="ep-thumb" src="ep-rated-m.jpg" alt="" />
+      <img class="ep-thumb" src="ep-rated-m.jpg" alt="" data-native="500x500" />
       <span class="ep-arrow" aria-hidden="true">&gt;</span><span class="ep-title">EP.03 :: RATED M — 8 TRACKS</span>
     </button>
     <div class="tracks" id="tracks-ep3" hidden>
@@ -2765,10 +2768,37 @@
   if(!box || !img || !cap) return;
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var open = false, closeTimer = null, lastFocus = null;
+  var nativeW = 0, nativeH = 0;
+
+  /* SHARP FIT — the box is sized to the artwork file's own
+     pixels: rendered device pixels (CSS size x devicePixelRatio)
+     never exceed the source, so nothing is ever upscaled into
+     blur. REC ROOM's full-res file fills the screen sharp; the
+     500px EP covers sit at their max sharp size, smaller but
+     pixel-exact. Aspect is the file's own — no crop, no stretch. */
+  function fit(){
+    if(!nativeW || !nativeH) return;
+    var dpr = window.devicePixelRatio || 1;
+    var availW = window.innerWidth * 0.92;
+    var availH = window.innerHeight * 0.92 - 52; /* caption below */
+    var w = Math.min(availW, availH * (nativeW / nativeH),
+                     nativeW / dpr, (nativeH / dpr) * (nativeW / nativeH));
+    img.style.width = Math.max(1, Math.floor(w)) + "px";
+  }
+  img.addEventListener("load", function(){
+    if(img.naturalWidth){ nativeW = img.naturalWidth; nativeH = img.naturalHeight; }
+    if(open) fit();
+  });
+  window.addEventListener("resize", function(){ if(open) fit(); });
+  window.addEventListener("orientationchange", function(){ if(open) fit(); });
 
   function show(thumb){
     if(closeTimer){ clearTimeout(closeTimer); closeTimer = null; }
-    img.src = thumb.getAttribute("src");
+    var nat = (thumb.getAttribute("data-native") || "").split("x");
+    nativeW = parseInt(nat[0], 10) || 0;
+    nativeH = parseInt(nat[1], 10) || 0;
+    fit();
+    img.src = thumb.getAttribute("data-full") || thumb.getAttribute("src");
     img.alt = thumb.alt || "";
     cap.textContent = thumb.getAttribute("data-caption") || "";
     box.setAttribute("aria-label", thumb.alt ||
@@ -2799,6 +2829,13 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".ep-thumb"), function(thumb){
+    /* warm the full-res file on idle so the tap pops instantly */
+    var full = thumb.getAttribute("data-full");
+    if(full){
+      var warm = function(){ var i = new Image(); i.src = full; };
+      if(window.requestIdleCallback) requestIdleCallback(warm, { timeout: 4000 });
+      else setTimeout(warm, 1500);
+    }
     thumb.addEventListener("click", function(e){
       e.preventDefault();
       e.stopPropagation(); /* never play the track / toggle the EP */
