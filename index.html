@@ -992,7 +992,7 @@
   <!-- header row -->
   <header class="deck-head">
     <span class="l">ML-01 :: CONTROL DECK :: AUDIO</span>
-    <span class="r">PWR <b id="pwrVal">28.4V</b> | SYS <b>OK</b> | <b id="clock">--:--:--</b></span>
+    <span class="r">PWR <b id="pwrVal">28.4V</b> | SYS <b id="sysVal">OK</b> | <b id="clock">--:--:--</b></span>
   </header>
   <hr class="dash" />
 
@@ -2508,10 +2508,12 @@
      except the button itself. On replays the boot sequence. */
   var powerBtn = $("#powerBtn");
   var pwrEl = $("#pwrVal");
+  var sysEl = $("#sysVal");
   function setPower(on){
     if(on === powerOn) return;
     powerOn = on;
     pwrEl.textContent = on ? "28.4V" : "0V";
+    sysEl.textContent = on ? "OK" : "DOWN";
     panel.classList.toggle("off", !on);
     powerBtn.setAttribute("aria-pressed", on ? "true" : "false");
     $$("#panel > *").forEach(function(el){
